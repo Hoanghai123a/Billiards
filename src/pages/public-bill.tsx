@@ -10,6 +10,7 @@ import type { TableBill, TableBillProduct } from "@/api/pocketbase";
 import { formatVietnamDateTime } from "@/utils/format";
 
 const money = (value: number) => `${Math.round(Number(value || 0)).toLocaleString("vi-VN")}đ`;
+const backIcon = "data:image/jpeg;base64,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";
 const hourQuantity = (value: number) => {
   const totalMinutes = Math.max(0, Math.round(Number(value || 0) * 60));
   return `${String(Math.floor(totalMinutes / 60)).padStart(2, "0")}:${String(totalMinutes % 60).padStart(2, "0")}`;
@@ -134,12 +135,12 @@ export default function PublicBillPage() {
   };
 
   const leavePublicBill = () => {
-    window.history.back();
+    window.close();
     window.setTimeout(() => {
       if (document.visibilityState !== "visible") return;
-      window.close();
+      window.history.back();
       window.setTimeout(() => {
-        if (document.visibilityState === "visible") openSnackbar({ text: "Trình duyệt không cho phép tự đóng tab. Vui lòng dùng nút đóng hoặc quay lại của trình duyệt.", type: "info", position: "top" });
+        if (document.visibilityState === "visible") openSnackbar({ text: "Trình duyệt không cho phép trang web tự đóng tab. Vui lòng nhấn icon X phía trên.", type: "info", position: "top" });
       }, 200);
     }, 150);
   };
@@ -291,7 +292,7 @@ export default function PublicBillPage() {
   return <Page className="min-h-screen bg-slate-50 px-4 py-6">
     <main className="mx-auto max-w-md space-y-4 pb-6">
       <header className="rounded-xl bg-emerald-700 px-4 py-4 text-white shadow-sm">
-        <button type="button" onClick={leavePublicBill} className="flex min-h-10 items-center gap-2 rounded-lg bg-white/15 px-3 text-sm font-semibold text-white"><Icon icon="zi-arrow-left" />Trở lại</button>
+        <button type="button" onClick={leavePublicBill} className="flex min-h-12 items-center gap-2 rounded-lg border-2 border-amber-300 bg-amber-400 px-3 pr-4 text-base font-bold text-slate-950 shadow-lg active:scale-[0.98]"><img src={backIcon} alt="" className="h-9 w-9 rounded-md bg-white object-cover" />Trở lại</button>
         <div className="mt-3 text-center"><Text.Title size="small" className="text-white">{storeName}</Text.Title><Text size="small" className="mt-1 block text-emerald-100">Hóa đơn của bạn</Text></div>
       </header>
       <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">

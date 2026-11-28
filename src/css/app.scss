@@ -18,6 +18,12 @@ html {
 /* The product uses a light surface system. Do not inherit the phone's dark
    preference, otherwise ZaUI/native controls can render dark surfaces. */
 html,
+body,
+#app {
+  min-height: 100%;
+}
+
+html,
 body {
   color-scheme: light;
 }
@@ -136,17 +142,26 @@ textarea::placeholder {
 }
 
 /* The floating tab bar must not cover the last actionable row on short screens. */
+.zaui-page {
+  box-sizing: border-box;
+  min-height: 100vh;
+}
+
 .has-bottom-tabbar .zaui-page {
   padding-bottom: max(104px, calc(env(safe-area-inset-bottom, 0px) + 88px)) !important;
 }
 
 .bill-page {
-  height: calc(100vh - env(safe-area-inset-bottom, 0px) - 88px);
+  height: 100vh;
 }
 
 @supports (height: 100dvh) {
+  .zaui-page {
+    min-height: 100dvh;
+  }
+
   .bill-page {
-    height: calc(100dvh - env(safe-area-inset-bottom, 0px) - 88px);
+    height: 100dvh;
   }
 }
 
