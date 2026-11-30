@@ -7,7 +7,6 @@ import { strToU8, zipSync } from "fflate";
 import { inventoryService } from "@/api/services";
 import type { InventoryItem, InventoryMovement } from "@/api/pocketbase";
 import AdminNav from "@/components/admin-nav";
-import StoreHeader from "@/components/store-header";
 import { useAuth } from "@/contexts/AuthContext";
 import { formatMoneyInput, handleMoneyInput } from "@/utils/format";
 import { formatVietnamDateTime } from "@/utils/format";
@@ -139,7 +138,6 @@ export default function AdminInventoryPage() {
   if (user?.role !== "admin") return <Navigate to="/" replace />;
 
   return <Page className="min-h-screen bg-slate-50 pb-[calc(env(safe-area-inset-bottom,0px)+32px)]">
-    <StoreHeader />
     <AdminNav />
     <main className="mx-auto w-full max-w-5xl space-y-5 px-4 py-4">
       <header className="flex items-center justify-between gap-3"><div><Text.Title size="small" className="text-slate-900">Kho hàng</Text.Title><Text size="xSmall" className="mt-1 block text-slate-500">Tồn thực tế, số lượng đang giữ và lịch sử</Text></div><div className="flex shrink-0 gap-2"><button type="button" aria-label="Thiết lập kho" title="Thiết lập kho" onClick={() => navigate("/admin/inventory/settings")} className="flex h-10 w-10 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-700"><Icon icon="zi-setting" /></button><button type="button" aria-label="Tải lại" title="Tải lại" onClick={() => void load()} className="flex h-10 w-10 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-700"><Icon icon="zi-backup-arrow-solid" /></button></div></header>

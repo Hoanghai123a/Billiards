@@ -5,7 +5,6 @@ import { Navigate, useNavigate } from "react-router-dom";
 import { staffAdminService } from "@/api/services";
 import type { StaffAccount } from "@/api/pocketbase";
 import AdminNav from "@/components/admin-nav";
-import StoreHeader from "@/components/store-header";
 import { useAuth } from "@/contexts/AuthContext";
 
 type Change = { account: StaffAccount; type: "grant" | "revoke" | "lock" | "unlock" };
@@ -50,7 +49,6 @@ export default function AdminStaffPage() {
   const detail = change?.type === "grant" ? "Tài khoản sẽ được thao tác bill, thu tiền mặt/chuyển khoản và in bill." : change?.type === "revoke" ? "Tài khoản sẽ trở về vai trò khách hàng và không còn vận hành bill." : change?.type === "lock" ? "Tài khoản sẽ không thể đăng nhập cho đến khi được mở khóa." : "Tài khoản có thể đăng nhập lại theo quyền hiện tại.";
 
   return <Page className="min-h-screen bg-slate-50 pb-[calc(env(safe-area-inset-bottom,0px)+32px)]">
-    <StoreHeader />
     <AdminNav />
     <main className="mx-auto w-full max-w-3xl space-y-4 px-4 py-4">
       <header className="flex items-start gap-3"><button aria-label="Quay lại quản trị" onClick={() => navigate("/admin/settings")} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-white text-slate-700"><Icon icon="zi-arrow-left" /></button><div><Text.Title size="small" className="text-slate-900">Quản lý nhân viên</Text.Title><Text size="xSmall" className="mt-1 block text-slate-500">{staffCount} nhân viên trong kết quả hiện tại · chỉ tài khoản đã duyệt mới được cấp quyền</Text></div></header>

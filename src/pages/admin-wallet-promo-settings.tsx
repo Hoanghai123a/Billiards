@@ -4,7 +4,6 @@ import { Navigate, useNavigate } from "react-router-dom";
 import { walletService } from "@/api/services";
 import type { WalletPromoSettings, WalletPromoTier } from "@/api/pocketbase";
 import AdminNav from "@/components/admin-nav";
-import StoreHeader from "@/components/store-header";
 import { useAuth } from "@/contexts/AuthContext";
 
 const emptySettings: WalletPromoSettings = { tiers: [], maxPromoBalance: 0, expiryMode: "days", expiryDate: "" };
@@ -45,7 +44,7 @@ export default function AdminWalletPromoSettingsPage() {
   };
 
   return <Page className="min-h-screen bg-slate-50 pb-[calc(env(safe-area-inset-bottom,0px)+32px)]">
-    <StoreHeader /><AdminNav />
+    <AdminNav />
     <main className="mx-auto w-full max-w-2xl space-y-5 px-4 py-4">
       <header className="flex items-center gap-3"><button type="button" aria-label="Quay lại" onClick={() => navigate("/admin/settings")} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-white"><Icon icon="zi-chevron-left" /></button><div><Text.Title size="small">Thưởng nạp ví khuyến mãi</Text.Title><Text size="xSmall" className="mt-1 block text-slate-500">Thiết lập riêng cho cửa hàng hiện tại</Text></div></header>
       {loading ? <div className="flex justify-center py-12"><Spinner /></div> : <>

@@ -6,7 +6,6 @@ import { Navigate, useNavigate } from "react-router-dom";
 import { adminDashboardService } from "@/api/services";
 import type { AdminDashboardReport } from "@/api/pocketbase";
 import AdminNav from "@/components/admin-nav";
-import StoreHeader from "@/components/store-header";
 import { useAuth } from "@/contexts/AuthContext";
 import { formatMoneyInput, formatVietnamDate, formatVietnamDateTime, fromVietnamDateTimeInput, handleMoneyInput, toVietnamDateTimeInput } from "@/utils/format";
 
@@ -84,7 +83,6 @@ export default function AdminDashboardPage() {
   const summary = report?.summary;
 
   return <Page className="min-h-screen bg-slate-50 pb-[calc(env(safe-area-inset-bottom,0px)+96px)]">
-    <StoreHeader />
     <AdminNav />
     <main className="mx-auto w-full max-w-5xl space-y-5 px-4 py-4">
       <header className="flex flex-wrap items-center justify-between gap-3">

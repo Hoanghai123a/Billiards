@@ -4,7 +4,6 @@ import { useNavigate } from "react-router-dom";
 import { auditLogService, staffAdminService } from "@/api/services";
 import type { AuditLog, StaffAccount } from "@/api/pocketbase";
 import AdminNav from "@/components/admin-nav";
-import StoreHeader from "@/components/store-header";
 import { useAuth } from "@/contexts/AuthContext";
 import { formatVietnamDateTime, fromVietnamDateTimeInput, toVietnamDateTimeInput } from "@/utils/format";
 
@@ -43,7 +42,7 @@ export default function AdminAuditLogsPage() {
   }, [user?.role, navigate]);
 
   if (user?.role !== "admin") return null;
-  return <Page className="min-h-screen bg-slate-50 pb-8"><StoreHeader /><AdminNav /><main className="mx-auto w-full max-w-4xl space-y-4 px-4 py-4">
+  return <Page className="min-h-screen bg-slate-50 pb-8"><AdminNav /><main className="mx-auto w-full max-w-4xl space-y-4 px-4 py-4">
     <header><Text.Title size="small" className="text-slate-900">Lịch sử thao tác</Text.Title><Text size="xSmall" className="mt-1 block text-slate-500">Theo dõi các thao tác tạo, chỉnh sửa và xóa của nhân viên</Text></header>
     <form onSubmit={(event) => { event.preventDefault(); void load(); }} className="space-y-3 rounded-lg border border-slate-200 bg-white p-3">
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2"><label className="text-sm font-medium text-slate-700">Từ thời điểm<input required type="datetime-local" value={from} onChange={(event) => setFrom(event.target.value)} className="mt-1 min-h-11 w-full rounded-lg border border-slate-300 px-3 text-base" /></label><label className="text-sm font-medium text-slate-700">Đến thời điểm<input required type="datetime-local" value={to} onChange={(event) => setTo(event.target.value)} className="mt-1 min-h-11 w-full rounded-lg border border-slate-300 px-3 text-base" /></label></div>

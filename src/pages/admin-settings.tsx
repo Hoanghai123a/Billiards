@@ -2,7 +2,6 @@ import { Icon, Page, Text } from "zmp-ui";
 import { Navigate, useNavigate } from "react-router-dom";
 
 import AdminNav from "@/components/admin-nav";
-import StoreHeader from "@/components/store-header";
 import { useAuth } from "@/contexts/AuthContext";
 
 const sections = [
@@ -16,7 +15,6 @@ export default function AdminSettingsPage() {
   const navigate = useNavigate();
   if (user?.role !== "admin") return <Navigate to="/" replace />;
   return <Page className="min-h-screen bg-slate-50 pb-[calc(env(safe-area-inset-bottom,0px)+88px)]">
-    <StoreHeader />
     <AdminNav />
     <main className="mx-auto w-full max-w-3xl space-y-5 px-4 py-4">
       <header><Text.Title size="small" className="text-slate-900">Cài đặt quản trị</Text.Title><Text size="xSmall" className="mt-1 block text-slate-500">Truy cập các thiết lập và công cụ của cửa hàng</Text></header>

@@ -5,7 +5,6 @@ import { walletService } from "@/api/services";
 import type { WalletSpinPrize } from "@/api/services";
 import type { WalletUser } from "@/api/pocketbase";
 import AdminNav from "@/components/admin-nav";
-import StoreHeader from "@/components/store-header";
 import { useAuth } from "@/contexts/AuthContext";
 
 const money = (amount: number) => `${amount.toLocaleString("vi-VN")}đ`;
@@ -62,7 +61,7 @@ export default function AdminWalletSpinPage() {
     finally { setSaving(false); }
   };
   return <Page className="min-h-screen bg-slate-50 pb-[calc(env(safe-area-inset-bottom,0px)+32px)]">
-    <StoreHeader /><AdminNav />
+    <AdminNav />
     <main className="mx-auto w-full max-w-2xl space-y-5 px-4 py-4">
       <header className="flex items-center gap-3"><button type="button" aria-label="Quay lại" onClick={() => navigate("/admin/settings")} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-white"><Icon icon="zi-chevron-left" /></button><div><Text.Title size="small">Quay số nạp tiền</Text.Title><Text size="xSmall" className="mt-1 block text-slate-500">Cấu hình áp dụng riêng cho cửa hàng</Text></div></header>
       {loading ? <div className="flex justify-center py-12"><Spinner /></div> : <>

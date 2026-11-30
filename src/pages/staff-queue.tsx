@@ -4,7 +4,6 @@ import { Navigate, useNavigate } from "react-router-dom";
 
 import { tableBillingService } from "@/api/services";
 import type { StaffQueueItem } from "@/api/pocketbase";
-import StoreHeader from "@/components/store-header";
 import { useAuth } from "@/contexts/AuthContext";
 import { useStaffQueue } from "@/contexts/StaffQueueContext";
 import { formatVietnamDateTime } from "@/utils/format";
@@ -94,7 +93,6 @@ export default function StaffQueuePage() {
   };
 
   return <Page className="min-h-screen bg-slate-50 pb-[calc(env(safe-area-inset-bottom,0px)+92px)]">
-    <StoreHeader />
     <main className="mx-auto w-full max-w-2xl space-y-4 px-4 py-4">
       <header className="flex items-center gap-3">
         <button aria-label="Quay lại" title="Quay lại" onClick={() => navigate(-1)} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-white text-slate-700 shadow-sm"><Icon icon="zi-arrow-left" /></button>

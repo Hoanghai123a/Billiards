@@ -5,7 +5,6 @@ import { Navigate, useNavigate } from "react-router-dom";
 import { staffAttendanceService } from "@/api/services";
 import type { StaffAccount, StaffAttendance } from "@/api/pocketbase";
 import AdminNav from "@/components/admin-nav";
-import StoreHeader from "@/components/store-header";
 import { useAuth } from "@/contexts/AuthContext";
 import { formatVietnamDate } from "@/utils/format";
 
@@ -56,7 +55,6 @@ export default function AdminAttendancePage() {
   const absentCount = rows.filter((row) => row.attendance?.status === "absent").length;
 
   return <Page className="min-h-screen bg-slate-50 pb-[calc(env(safe-area-inset-bottom,0px)+32px)]">
-    <StoreHeader />
     <AdminNav />
     <main className="mx-auto w-full max-w-3xl space-y-4 px-4 py-4">
       <header className="flex items-start gap-3">

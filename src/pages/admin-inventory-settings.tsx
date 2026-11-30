@@ -4,7 +4,6 @@ import { Navigate, useNavigate } from "react-router-dom";
 
 import { inventoryService } from "@/api/services";
 import AdminNav from "@/components/admin-nav";
-import StoreHeader from "@/components/store-header";
 import { useAuth } from "@/contexts/AuthContext";
 
 const messageOf = (error: any) => error?.response?.message || error?.response?.data?.error || error?.message || "Không thể lưu thiết lập kho";
@@ -52,7 +51,6 @@ export default function AdminInventorySettingsPage() {
   if (user?.role !== "admin") return <Navigate to="/" replace />;
 
   return <Page className="min-h-screen bg-slate-50 pb-[calc(env(safe-area-inset-bottom,0px)+32px)]">
-    <StoreHeader />
     <AdminNav />
     <main className="mx-auto w-full max-w-xl space-y-5 px-4 py-4">
       <header className="flex items-center gap-3"><button type="button" aria-label="Quay lại kho hàng" title="Quay lại kho hàng" onClick={() => navigate("/admin/inventory")} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-700"><Icon icon="zi-chevron-left" /></button><div><Text.Title size="small" className="text-slate-900">Thiết lập kho</Text.Title><Text size="xSmall" className="mt-1 block text-slate-500">Áp dụng riêng cho cửa hàng hiện tại</Text></div></header>

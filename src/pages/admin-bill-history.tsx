@@ -4,7 +4,6 @@ import { useNavigate } from "react-router-dom";
 
 import { tableBillHistoryService, tableBillingService } from "@/api/services";
 import type { TableBillHistoryEvent } from "@/api/pocketbase";
-import StoreHeader from "@/components/store-header";
 import { useAuth } from "@/contexts/AuthContext";
 import { openBillPrint } from "@/components/bill-print";
 import { formatVietnamDate, formatVietnamDateTime } from "@/utils/format";
@@ -84,7 +83,6 @@ export default function AdminBillHistoryPage() {
   };
 
   return <Page className="min-h-screen bg-slate-50 pb-[calc(env(safe-area-inset-bottom,0px)+120px)]">
-    <StoreHeader />
     <main className="mx-auto w-full max-w-3xl space-y-4 px-4 py-4">
       <header className="flex items-center gap-3">
         <button aria-label="Quay lại sơ đồ bàn" title="Quay lại" onClick={() => navigate("/")} className="flex h-9 w-9 items-center justify-center rounded-lg bg-white text-slate-700 shadow-sm"><Icon icon="zi-arrow-left" /></button>

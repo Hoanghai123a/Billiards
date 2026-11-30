@@ -111,7 +111,8 @@ function AppRoutes() {
         />
         <Route path="/account/wallet" element={<ProtectedRoute><WalletPage /></ProtectedRoute>} />
         <Route path="/account/xu" element={<ProtectedRoute><XuPage /></ProtectedRoute>} />
-        <Route path="/admin" element={<ProtectedRoute><AdminDashboardPage /></ProtectedRoute>} />
+        <Route path="/admin" element={<ProtectedRoute><AdminReportsPage /></ProtectedRoute>} />
+        <Route path="/admin/dashboard" element={<ProtectedRoute><AdminDashboardPage /></ProtectedRoute>} />
         <Route path="/staff/queue" element={<ProtectedRoute><StaffQueuePage /></ProtectedRoute>} />
         <Route path="/admin/inventory" element={<ProtectedRoute><AdminInventoryPage /></ProtectedRoute>} />
         <Route path="/admin/inventory/settings" element={<ProtectedRoute><AdminInventorySettingsPage /></ProtectedRoute>} />

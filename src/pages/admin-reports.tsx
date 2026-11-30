@@ -5,7 +5,6 @@ import { strToU8, zipSync } from "fflate";
 
 import { inventoryService, reportSettingsService, tableBillHistoryService } from "@/api/services";
 import type { InventoryItem, TableBillingReport } from "@/api/pocketbase";
-import StoreHeader from "@/components/store-header";
 import { useAuth } from "@/contexts/AuthContext";
 import AdminNav from "@/components/admin-nav";
 import { formatVietnamDateTime, fromVietnamDateTimeInput, toVietnamDateTimeInput } from "@/utils/format";
@@ -242,7 +241,6 @@ export default function AdminReportsPage() {
   const summary = report?.summary;
 
   return <Page className="min-h-screen bg-slate-50 pb-[calc(env(safe-area-inset-bottom,0px)+120px)]">
-    <StoreHeader />
     <AdminNav />
     <main className="mx-auto w-full max-w-3xl space-y-4 px-4 py-4">
       <header className="flex items-center gap-3">
