@@ -36,42 +36,43 @@ const htmlEscape = (value: string | number) =>
 type MoveKind = "in" | "adjustment";
 
 function downloadExcel(
-  headers: string[],
-  rows: (string | number)[][],
-  sheetName: string,
+  sheets: { name: string; headers: string[]; rows: (string | number)[][]; numericColumns: number[] }[],
   fileName: string,
-  numericColumns: number[],
 ) {
-  const sheetRows = [headers, ...rows]
-    .map(
-      (row, rowIndex) =>
-        `<row r="${rowIndex + 1}">${row
-          .map((value, columnIndex) => {
-            const cell = `${String.fromCharCode(65 + columnIndex)}${rowIndex + 1}`;
-            return rowIndex > 0 && numericColumns.includes(columnIndex)
-              ? `<c r="${cell}"><v>${Number(value) || 0}</v></c>`
-              : `<c r="${cell}" t="inlineStr"><is><t xml:space="preserve">${xmlEscape(value)}</t></is></c>`;
-          })
-          .join("")}</row>`,
-    )
-    .join("");
-  const files = {
+  const sheetXml = sheets.map(({ headers, rows, numericColumns }) =>
+    [headers, ...rows]
+      .map(
+        (row, rowIndex) =>
+          `<row r="${rowIndex + 1}">${row
+            .map((value, columnIndex) => {
+              const cell = `${String.fromCharCode(65 + columnIndex)}${rowIndex + 1}`;
+              return rowIndex > 0 && numericColumns.includes(columnIndex)
+                ? `<c r="${cell}"><v>${Number(value) || 0}</v></c>`
+                : `<c r="${cell}" t="inlineStr"><is><t xml:space="preserve">${xmlEscape(value)}</t></is></c>`;
+            })
+            .join("")}</row>`,
+      )
+      .join(""),
+  );
+  const files: Record<string, Uint8Array> = {
     "[Content_Types].xml": strToU8(
-      '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>',
+      `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>${sheets.map((_, index) => `<Override PartName="/xl/worksheets/sheet${index + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join("")}</Types>`,
     ),
     "_rels/.rels": strToU8(
       '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>',
     ),
     "xl/workbook.xml": strToU8(
-      `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="${xmlEscape(sheetName.slice(0, 31))}" sheetId="1" r:id="rId1"/></sheets></workbook>`,
+      `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>${sheets.map((sheet, index) => `<sheet name="${xmlEscape(sheet.name.slice(0, 31))}" sheetId="${index + 1}" r:id="rId${index + 1}"/>`).join("")}</sheets></workbook>`,
     ),
     "xl/_rels/workbook.xml.rels": strToU8(
-      '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>',
-    ),
-    "xl/worksheets/sheet1.xml": strToU8(
-      `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>${sheetRows}</sheetData></worksheet>`,
+      `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${sheets.map((_, index) => `<Relationship Id="rId${index + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${index + 1}.xml"/>`).join("")}</Relationships>`,
     ),
   };
+  sheetXml.forEach((xml, index) => {
+    files[`xl/worksheets/sheet${index + 1}.xml`] = strToU8(
+      `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>${xml}</sheetData></worksheet>`,
+    );
+  });
   const url = URL.createObjectURL(
     new Blob([zipSync(files)], {
       type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -94,6 +95,8 @@ export default function AdminInventoryPage() {
   const [movements, setMovements] = useState<InventoryMovement[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [exporting, setExporting] = useState(false);
+  const [printing, setPrinting] = useState(false);
   const [query, setQuery] = useState("");
   const [stockType, setStockType] = useState<"product" | "ingredient">(
     "product",
@@ -165,16 +168,15 @@ export default function AdminInventoryPage() {
       movement.actorName,
     ]);
     downloadExcel(
-      headers,
-      rows,
-      "Lich su kho",
+      [{ name: "Lịch sử kho", headers, rows, numericColumns: [3, 4] }],
       `lich-su-kho-${new Date().toISOString().slice(0, 10)}.xlsx`,
-      [3, 4],
     );
   };
 
-  const exportInventory = () => {
-    const rows = visible.map((item) => {
+  const inventoryRows = (inventoryItems: InventoryItem[]) => inventoryItems
+    .slice()
+    .sort((a, b) => a.category.localeCompare(b.category, "vi") || a.name.localeCompare(b.name, "vi"))
+    .map((item) => {
       const dailyUse = item.output10Days / 10;
       return [
         item.name,
@@ -194,8 +196,15 @@ export default function AdminInventoryPage() {
           : "Chưa đủ dữ liệu",
       ];
     });
-    downloadExcel(
-      [
+
+  const exportInventory = async () => {
+    setExporting(true);
+    try {
+      const [products, ingredients] = await Promise.all([
+        inventoryService.list("", "product"),
+        inventoryService.list("", "ingredient"),
+      ]);
+      const headers = [
         "Mặt hàng",
         "Danh mục",
         "Đơn vị",
@@ -206,18 +215,27 @@ export default function AdminInventoryPage() {
         "Ngày có bán",
         "Số ngày còn đủ",
         "Đề xuất nhập 7 ngày + 10%",
-      ],
-      rows,
-      "Ton kho",
-      `ton-kho-${new Date().toISOString().slice(0, 10)}.xlsx`,
-      [3, 4, 5, 6, 7],
-    );
+      ];
+      const ingredientHeaders = [
+        "Nguyên liệu",
+        "Nhóm",
+        "Đơn vị",
+        "Tồn hiện có",
+        "Đang giữ",
+        "Khả dụng",
+      ];
+      downloadExcel([
+        { name: "Mặt hàng", headers, rows: inventoryRows(products.items), numericColumns: [3, 4, 5, 6, 7] },
+        { name: "Nguyên liệu", headers: ingredientHeaders, rows: inventoryRows(ingredients.items).map((row) => row.slice(0, 6)), numericColumns: [3, 4, 5] },
+      ], `ton-kho-${new Date().toISOString().slice(0, 10)}.xlsx`);
+    } catch (error) {
+      openSnackbar({ text: messageOf(error), type: "error" });
+    } finally {
+      setExporting(false);
+    }
   };
 
-  const printInventory = () => {
-    const printItems = items.filter(
-      (item) => item.isActive && item.billingUnit === "quantity",
-    );
+  const printInventory = async () => {
     const popup = window.open("", "_blank", "width=360,height=640");
     if (!popup) {
       openSnackbar({
@@ -227,17 +245,36 @@ export default function AdminInventoryPage() {
       });
       return;
     }
-    const rows = printItems
-      .map(
-        (item) =>
-          `<tr><td>${htmlEscape(item.name)}</td><td class="quantity">${htmlEscape(item.onHand.toLocaleString("vi-VN"))}</td></tr>`,
-      )
-      .join("");
-    const printedAt = formatVietnamDateTime(new Date());
-    popup.document.write(
-      `<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Danh sách tồn kho</title><style>@page{size:58mm auto;margin:0}*{box-sizing:border-box}html,body{margin:0;padding:0;background:#fff;color:#111;font:10px/1.35 Arial,"DejaVu Sans",sans-serif}.receipt{width:48mm;max-width:100%;margin:0 auto;padding:3mm 0;overflow-wrap:anywhere}.printed-at{margin-bottom:5px;color:#222;font-size:10px;font-weight:700}table{width:100%;border-collapse:collapse;table-layout:fixed}th,td{width:50%;padding:4px 0;border-bottom:1px dashed #888;text-align:left;vertical-align:top;overflow-wrap:anywhere}th:first-child,td:first-child{padding-right:4px}th.quantity,td.quantity{text-align:right}@media print{html,body{width:58mm}}</style></head><body><main class="receipt"><div class="printed-at">In lúc ${htmlEscape(printedAt)}</div><table><thead><tr><th>Mặt hàng</th><th class="quantity">Tồn hiện có</th></tr></thead><tbody>${rows}</tbody></table></main><script>window.onload=()=>{window.focus();window.print()}</script></body></html>`,
-    );
-    popup.document.close();
+    setPrinting(true);
+    try {
+      const [products, ingredients] = await Promise.all([
+        inventoryService.list("", "product"),
+        inventoryService.list("", "ingredient"),
+      ]);
+      const rows = (printItems: InventoryItem[], showCategory: boolean) => {
+        let category = "";
+        const content = printItems
+          .filter((item) => item.isActive && item.billingUnit === "quantity")
+          .sort((a, b) => a.category.localeCompare(b.category, "vi") || a.name.localeCompare(b.name, "vi"))
+          .map((item) => {
+            const heading = showCategory && item.category !== category ? `<tr class="category"><th colspan="2">${htmlEscape(item.category)}</th></tr>` : "";
+            category = item.category;
+            return `${heading}<tr><td>${htmlEscape(item.name)}</td><td class="quantity">${htmlEscape(item.onHand.toLocaleString("vi-VN"))}</td></tr>`;
+          })
+          .join("");
+        return content || '<tr><td colspan="2">Không có dữ liệu</td></tr>';
+      };
+      const printedAt = formatVietnamDateTime(new Date());
+      popup.document.write(
+        `<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Danh sách tồn kho</title><style>@page{size:58mm auto;margin:0}*{box-sizing:border-box}html,body{margin:0;padding:0;background:#fff;color:#111;font:10px/1.35 Arial,"DejaVu Sans",sans-serif}.receipt{width:48mm;max-width:100%;margin:0 auto;padding:3mm 0;overflow-wrap:anywhere}h1{margin:0 0 3px;text-align:center;font-size:13px}h2{margin:8px 0 2px;font-size:11px;text-transform:uppercase}.printed-at{margin-bottom:5px;color:#222;font-size:10px;font-weight:700}table{width:100%;border-collapse:collapse;table-layout:fixed}th,td{width:50%;padding:4px 0;border-bottom:1px dashed #888;text-align:left;vertical-align:top;overflow-wrap:anywhere}th:first-child,td:first-child{padding-right:4px}th.quantity,td.quantity{text-align:right}.category th{width:100%;padding-top:7px;border-bottom:1px solid #333;font-size:10px;text-transform:uppercase}@media print{html,body{width:58mm}}</style></head><body><main class="receipt"><h1>Danh sách tồn kho</h1><div class="printed-at">In lúc ${htmlEscape(printedAt)}</div><h2>Mặt hàng</h2><table><thead><tr><th>Mặt hàng</th><th class="quantity">Tồn hiện có</th></tr></thead><tbody>${rows(products.items, true)}</tbody></table><h2>Nguyên liệu</h2><table><thead><tr><th>Nguyên liệu</th><th class="quantity">Tồn hiện có</th></tr></thead><tbody>${rows(ingredients.items, false)}</tbody></table></main><script>window.onload=()=>{window.focus();window.print()}</script></body></html>`,
+      );
+      popup.document.close();
+    } catch (error) {
+      popup.close();
+      openSnackbar({ text: messageOf(error), type: "error" });
+    } finally {
+      setPrinting(false);
+    }
   };
 
   const openMove = (item: InventoryItem, kind: MoveKind) => {
@@ -298,25 +335,25 @@ export default function AdminInventoryPage() {
     <Page className="min-h-screen bg-slate-50 pb-[calc(env(safe-area-inset-bottom,0px)+32px)]">
       <AdminNav />
       <main className="mx-auto w-full max-w-5xl space-y-5 px-4 py-4">
-        <header className="flex items-center justify-between gap-3">
-          <div className="grid grid-cols-3 gap-2">
+        <header>
+          <div className="grid w-full grid-cols-[minmax(0,1fr)_minmax(0,1fr)_2.5rem] gap-2">
             <button
               type="button"
-              disabled={loading || !visible.length}
-              onClick={exportInventory}
-              className="flex min-h-10 items-center justify-center gap-2 rounded-lg border border-slate-200 bg-white px-2 text-sm font-semibold text-slate-700 disabled:opacity-50"
+              disabled={loading || exporting}
+              onClick={() => void exportInventory()}
+              className="flex min-h-10 min-w-0 items-center justify-center gap-1 rounded-lg border border-slate-200 bg-white px-1 text-sm font-semibold whitespace-nowrap text-slate-700 disabled:opacity-50"
             >
               <Icon icon="zi-download" />
-              Xuất tồn kho
+              {exporting ? "Đang xuất..." : "Xuất tồn"}
             </button>
             <button
               type="button"
-              disabled={loading}
-              onClick={printInventory}
-              className="flex min-h-10 items-center justify-center gap-2 rounded-lg bg-slate-800 px-2 text-sm font-semibold text-white disabled:opacity-50"
+              disabled={loading || printing}
+              onClick={() => void printInventory()}
+              className="flex min-h-10 min-w-0 items-center justify-center gap-1 rounded-lg bg-slate-800 px-1 text-sm font-semibold whitespace-nowrap text-white disabled:opacity-50"
             >
               <Icon icon="zi-print" />
-              In hàng đang bán
+              {printing ? "Đang in..." : "In danh sách"}
             </button>
             <button
               type="button"
