@@ -470,19 +470,34 @@ export const inventoryService = {
     writeSessionCache(cacheKey('billiard:inventory-settings'), result);
     return result;
   },
-  async list(search = '') {
-    const query = search ? `?search=${encodeURIComponent(search)}` : '';
-    const key = `${cacheKey('billiard:inventory', currentStoreId())}:${search.trim().toLocaleLowerCase('vi')}`;
+  async list(search = '', stockType: 'product' | 'ingredient' = 'product') {
+    const query = `?stockType=${stockType}${search ? `&search=${encodeURIComponent(search)}` : ''}`;
+    const key = `${cacheKey('billiard:inventory', currentStoreId())}:${stockType}:${search.trim().toLocaleLowerCase('vi')}`;
     const cached = readSessionCache<{ items: InventoryItem[]; movements: InventoryMovement[] }>(key, 30 * 1000);
     if (cached) return cached;
     const result = await pb.send<{ items: InventoryItem[]; movements: InventoryMovement[] }>(`/api/admin/inventory${query}`, { method: 'GET' });
     writeSessionCache(key, result);
     return result;
   },
-  async move(input: { productId: string; movementType: 'in' | 'adjustment'; quantity: number; unitCost: number; note: string }) {
+  async move(input: { stockType: 'product' | 'ingredient'; itemId: string; movementType: 'in' | 'adjustment'; quantity: number; unitCost: number; note: string }) {
     const result = await pb.send<{ ok: boolean; onHand: number; reserved: number; available: number }>('/api/admin/inventory/movement', { method: 'POST', body: input });
     clearSessionCachePrefix('billiard:inventory:');
     return result;
+  },
+  async listIngredients() {
+    return pb.send<{ items: import('./pocketbase').Ingredient[] }>('/api/admin/ingredients', { method: 'GET' });
+  },
+  async saveIngredient(input: { id?: string; name: string; unitLabel: string; purchasePrice: number }) {
+    return pb.send<{ item: import('./pocketbase').Ingredient }>('/api/admin/ingredients', { method: input.id ? 'PATCH' : 'POST', body: input });
+  },
+  async deleteIngredient(id: string) {
+    return pb.send<{ ok: boolean }>('/api/admin/ingredients', { method: 'DELETE', body: { id } });
+  },
+  async getComposition(productId: string) {
+    return pb.send<{ isIngredient: boolean; usesIngredients: boolean; recipe: import('./pocketbase').RecipeLine[] }>(`/api/admin/product-composition?productId=${encodeURIComponent(productId)}`, { method: 'GET' });
+  },
+  async saveComposition(input: { productId: string; isIngredient: boolean; usesIngredients: boolean; recipe: { ingredientId: string; quantity: number }[] }) {
+    return pb.send<{ ok: boolean }>('/api/admin/product-composition', { method: 'PUT', body: input });
   },
 };
 

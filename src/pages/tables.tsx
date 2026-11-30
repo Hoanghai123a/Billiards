@@ -189,7 +189,10 @@ export default function TablesPage() {
   }, [customers, customerQuery]);
   const floorTables = useMemo(() => sortedTables.filter((table) => table.row_number === activeFloor), [sortedTables, activeFloor]);
   const visibleTables = useMemo(() => arrangeTables(floorTables, tableMap?.layout.sortOrder || "row"), [floorTables, tableMap?.layout.sortOrder]);
-  const floorCount = Math.max(1, tableMap?.layout.rowCount || 1);
+  const floorCount = useMemo(() => {
+    const activeTableIds = new Set(tableMap?.activeBills.map((bill) => bill.table));
+    return sortedTables.reduce((count, table) => activeTableIds.has(table.id) ? Math.max(count, table.row_number) : count, Math.max(1, tableMap?.layout.rowCount || 1));
+  }, [sortedTables, tableMap]);
   const draftTotal = tablesPerFloorDraft.reduce((sum, value) => sum + (Number(value) || 0), 0);
   const floorRanges = tablesPerFloorDraft.map((value, index) => {
     const start = tablesPerFloorDraft.slice(0, index).reduce((sum, item) => sum + (Number(item) || 0), 0) + 1;

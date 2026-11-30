@@ -9,6 +9,12 @@ routerUse((c) => {
     "GET /api/admin/inventory/settings": true,
     "PATCH /api/admin/inventory/settings": true,
     "POST /api/admin/inventory/movement": true,
+    "GET /api/admin/ingredients": true,
+    "POST /api/admin/ingredients": true,
+    "PATCH /api/admin/ingredients": true,
+    "DELETE /api/admin/ingredients": true,
+    "GET /api/admin/product-composition": true,
+    "PUT /api/admin/product-composition": true,
     "POST /api/admin/expenses": true,
     "GET /api/admin/dashboard": true
   }
@@ -29,6 +35,28 @@ routerUse((c) => {
     0,
     { store, product: productId }
   ).reduce((sum, movement) => sum + (Number(movement.get("quantity_delta")) || 0), 0)
+
+  const ingredientInventory = (app, ingredientId) => app.findRecordsByFilter(
+    "inventory_movements", "store = {:store} && ingredient = {:ingredient}", "created", -1, 0,
+    { store, ingredient: ingredientId }
+  ).reduce((sum, movement) => sum + (Number(movement.get("quantity_delta")) || 0), 0)
+
+  const ingredientReserved = (app, ingredientId) => {
+    const recipes = {}
+    app.findRecordsByFilter("product_recipes", "store = {:store} && ingredient = {:ingredient}", "created", -1, 0, { store, ingredient: ingredientId }).forEach((row) => {
+      recipes[String(row.get("product") || "")] = Number(row.get("quantity")) || 0
+    })
+    try {
+      const ingredient = app.findRecordById("ingredients", ingredientId)
+      const linkedProduct = String(ingredient.get("product") || "")
+      if (linkedProduct) recipes[linkedProduct] = (recipes[linkedProduct] || 0) + 1
+    } catch (e) {}
+    if (!Object.keys(recipes).length) return 0
+    return app.findRecordsByFilter("table_bill_items", "store = {:store} && billing_unit != 'hour' && (bill.status = 'open' || bill.status = 'wallet_pending')", "created", -1, 0, { store }).reduce((sum, item) => {
+      if (["cancelled", "approval_pending", "rejected"].includes(String(item.get("queue_status") || ""))) return sum
+      return sum + (recipes[String(item.get("product") || "")] || 0) * Math.max(0, Number(item.get("quantity")) || 0)
+    }, 0)
+  }
 
   const inventoryRequired = () => {
     const value = $app.findRecordById("stores", store).get("inventory_required")
@@ -57,9 +85,113 @@ routerUse((c) => {
     return c.json(200, { inventoryRequired: input.inventoryRequired })
   }
 
+  const ingredientJson = (ingredient) => {
+    const onHand = ingredientInventory($app, ingredient.id)
+    const reserved = ingredientReserved($app, ingredient.id)
+    return { id: ingredient.id, store, product: String(ingredient.get("product") || ""), name: ingredient.get("name"), unitLabel: ingredient.get("unit_label") || "đơn vị", purchasePrice: Number(ingredient.get("purchase_price")) || 0, isActive: ingredient.get("is_active") === true, onHand, reserved, available: onHand - reserved }
+  }
+
+  if (method === "GET" && path === "/api/admin/ingredients") {
+    const items = $app.findRecordsByFilter("ingredients", "store = {:store}", "name", -1, 0, { store }).map(ingredientJson)
+    return c.json(200, { items })
+  }
+
+  if (["POST", "PATCH"].includes(method) && path === "/api/admin/ingredients") {
+    const input = info.body || {}
+    const name = String(input.name || "").trim()
+    const unitLabel = String(input.unitLabel || "").trim()
+    const purchasePrice = Number(input.purchasePrice || 0)
+    if (!name || name.length > 255 || !unitLabel || unitLabel.length > 30) throw new BadRequestError("Tên và đơn vị nguyên liệu không hợp lệ")
+    if (!Number.isSafeInteger(purchasePrice) || purchasePrice < 0) throw new BadRequestError("Giá nhập phải là số nguyên không âm")
+    let saved
+    $app.runInTransaction((txApp) => {
+      const ingredient = method === "PATCH" ? txApp.findRecordById("ingredients", String(input.id || "")) : new Record(txApp.findCollectionByNameOrId("ingredients"))
+      if (method === "PATCH" && ingredient.get("store") !== store) throw new ForbiddenError("Nguyên liệu không thuộc cửa hàng")
+      if (ingredient.get("product")) throw new BadRequestError("Hãy sửa nguyên liệu này từ mặt hàng liên kết")
+      const duplicate = txApp.findRecordsByFilter("ingredients", "store = {:store} && name = {:name}", "created", 2, 0, { store, name }).find((row) => row.id !== ingredient.id)
+      if (duplicate) throw new BadRequestError("Tên nguyên liệu đã tồn tại")
+      ingredient.set("store", store); ingredient.set("name", name); ingredient.set("unit_label", unitLabel); ingredient.set("purchase_price", purchasePrice); ingredient.set("is_active", true)
+      txApp.save(ingredient); saved = ingredient
+    })
+    return c.json(200, { item: ingredientJson(saved) })
+  }
+
+  if (method === "DELETE" && path === "/api/admin/ingredients") {
+    const ingredient = $app.findRecordById("ingredients", String((info.body || {}).id || ""))
+    if (ingredient.get("store") !== store) throw new ForbiddenError("Nguyên liệu không thuộc cửa hàng")
+    if (ingredient.get("product")) throw new BadRequestError("Không thể xóa nguyên liệu đang liên kết mặt hàng")
+    if ($app.findRecordsByFilter("product_recipes", "ingredient = {:ingredient}", "created", 1, 0, { ingredient: ingredient.id }).length) throw new BadRequestError("Nguyên liệu đang được dùng trong công thức")
+    if (ingredientInventory($app, ingredient.id) !== 0) throw new BadRequestError("Chỉ được xóa nguyên liệu có tồn bằng 0")
+    $app.delete(ingredient)
+    return c.json(200, { ok: true })
+  }
+
+  if (method === "GET" && path === "/api/admin/product-composition") {
+    const product = $app.findRecordById("products", String((info.query || {}).productId || ""))
+    if (product.get("store") !== store) throw new ForbiddenError("Mặt hàng không thuộc cửa hàng")
+    const ingredients = {}; $app.findRecordsByFilter("ingredients", "store = {:store}", "name", -1, 0, { store }).forEach((row) => { ingredients[row.id] = row })
+    const recipe = $app.findRecordsByFilter("product_recipes", "store = {:store} && product = {:product}", "created", -1, 0, { store, product: product.id }).map((row) => {
+      const ingredient = ingredients[String(row.get("ingredient") || "")]
+      return { ingredientId: ingredient.id, ingredientName: ingredient.get("name"), unitLabel: ingredient.get("unit_label") || "đơn vị", quantity: Number(row.get("quantity")) || 0 }
+    })
+    return c.json(200, { isIngredient: product.get("is_ingredient") === true, usesIngredients: product.get("uses_ingredients") === true, recipe })
+  }
+
+  if (method === "PUT" && path === "/api/admin/product-composition") {
+    const input = info.body || {}; const productId = String(input.productId || "")
+    const isIngredient = input.isIngredient === true; const usesIngredients = input.usesIngredients === true
+    const recipe = Array.isArray(input.recipe) ? input.recipe : []
+    if (isIngredient && usesIngredients) throw new BadRequestError("Mặt hàng không thể vừa là nguyên liệu vừa dùng công thức")
+    if (usesIngredients && !recipe.length) throw new BadRequestError("Công thức cần ít nhất một nguyên liệu")
+    $app.runInTransaction((txApp) => {
+      const product = txApp.findRecordById("products", productId)
+      if (product.get("store") !== store || product.get("billing_unit") === "hour") throw new ForbiddenError("Mặt hàng không hợp lệ")
+      const activeBills = {}
+      txApp.findRecordsByFilter("table_bills", "store = {:store} && (status = 'open' || status = 'wallet_pending')", "created", -1, 0, { store }).forEach((bill) => { activeBills[bill.id] = String(bill.get("table_name") || "Bàn") })
+      const activeProductItems = txApp.findRecordsByFilter("table_bill_items", "store = {:store} && product = {:product}", "created", -1, 0, { store, product: productId })
+      const activeItem = activeProductItems.find((item) => activeBills[String(item.get("bill") || "")])
+      if (activeItem) throw new BadRequestError("Không thể đổi cấu hình tồn khi mặt hàng đang có trong hóa đơn mở tại " + activeBills[String(activeItem.get("bill") || "")])
+      const seen = {}
+      recipe.forEach((line) => {
+        const id = String(line.ingredientId || ""); const quantity = Number(line.quantity)
+        if (!id || seen[id] || !Number.isFinite(quantity) || quantity <= 0 || Math.round(quantity * 1000) / 1000 !== quantity) throw new BadRequestError("Công thức có nguyên liệu hoặc định lượng không hợp lệ")
+        const ingredient = txApp.findRecordById("ingredients", id)
+        if (ingredient.get("store") !== store || ingredient.get("is_active") !== true) throw new BadRequestError("Nguyên liệu không khả dụng")
+        seen[id] = true
+      })
+      product.set("is_ingredient", isIngredient); product.set("uses_ingredients", usesIngredients); txApp.save(product)
+      const linked = txApp.findRecordsByFilter("ingredients", "store = {:store} && product = {:product}", "created", 1, 0, { store, product: productId })[0]
+      if (isIngredient) {
+        const ingredient = linked || new Record(txApp.findCollectionByNameOrId("ingredients"))
+        ingredient.set("store", store); ingredient.set("product", productId); ingredient.set("name", product.get("name")); ingredient.set("unit_label", product.get("unit_label") || "đơn vị"); ingredient.set("purchase_price", Number(product.get("purchase_price")) || 0); ingredient.set("is_active", true); txApp.save(ingredient)
+        if (!linked) {
+          const currentStock = productInventory(txApp, productId)
+          if (currentStock) {
+            const productMove = new Record(txApp.findCollectionByNameOrId("inventory_movements")); productMove.set("store", store); productMove.set("product", productId); productMove.set("movement_type", "adjustment"); productMove.set("quantity_delta", -currentStock); productMove.set("unit_cost", Number(product.get("purchase_price")) || 0); productMove.set("reference_type", "composition_conversion"); productMove.set("source_key", "composition-product-" + productId); productMove.set("note", "Chuyển tồn sang nguyên liệu dùng chung"); productMove.set("actor", auth.id); productMove.set("occurred_at", new Date().toISOString()); txApp.save(productMove)
+            const ingredientMove = new Record(txApp.findCollectionByNameOrId("inventory_movements")); ingredientMove.set("store", store); ingredientMove.set("ingredient", ingredient.id); ingredientMove.set("movement_type", "adjustment"); ingredientMove.set("quantity_delta", currentStock); ingredientMove.set("unit_cost", Number(product.get("purchase_price")) || 0); ingredientMove.set("reference_type", "composition_conversion"); ingredientMove.set("source_key", "composition-ingredient-" + productId); ingredientMove.set("note", "Nhận tồn từ mặt hàng dùng chung"); ingredientMove.set("actor", auth.id); ingredientMove.set("occurred_at", new Date().toISOString()); txApp.save(ingredientMove)
+          }
+        }
+      } else if (linked) {
+        if (ingredientInventory(txApp, linked.id) !== 0 || txApp.findRecordsByFilter("product_recipes", "ingredient = {:ingredient}", "created", 1, 0, { ingredient: linked.id }).length) throw new BadRequestError("Không thể bỏ liên kết khi nguyên liệu còn tồn hoặc đang có trong công thức")
+        txApp.delete(linked)
+      }
+      txApp.findRecordsByFilter("product_recipes", "store = {:store} && product = {:product}", "created", -1, 0, { store, product: productId }).forEach((row) => txApp.delete(row))
+      if (usesIngredients) recipe.forEach((line) => { const row = new Record(txApp.findCollectionByNameOrId("product_recipes")); row.set("store", store); row.set("product", productId); row.set("ingredient", String(line.ingredientId)); row.set("quantity", Number(line.quantity)); txApp.save(row) })
+    })
+    return c.json(200, { ok: true })
+  }
+
   if (method === "GET" && path === "/api/admin/inventory") {
     const search = String((info.query || {}).search || "").trim().slice(0, 80)
-    let filter = "store = {:store} && billing_unit != 'hour' && kind != 'service'"
+    const stockType = String((info.query || {}).stockType || "product")
+    if (stockType === "ingredient") {
+      const ingredients = $app.findRecordsByFilter("ingredients", "store = {:store}", "name", -1, 0, { store }).filter((row) => !search || String(row.get("name") || "").toLowerCase().includes(search.toLowerCase()))
+      const names = {}; ingredients.forEach((row) => { names[row.id] = String(row.get("name") || "Nguyên liệu") })
+      const items = ingredients.map((row) => { const base = ingredientJson(row); return { id: base.id, stockType: "ingredient", name: base.name, category: row.get("product") ? "Mặt hàng kiêm nguyên liệu" : "Nguyên liệu", isActive: base.isActive, billingUnit: "quantity", unitLabel: base.unitLabel, purchasePrice: base.purchasePrice, onHand: base.onHand, reserved: base.reserved, available: base.available, output10Days: 0, outputDays10: 0 } })
+      const movements = $app.findRecordsByFilter("inventory_movements", "store = {:store} && ingredient != ''", "-occurred_at", 100, 0, { store }).map((movement) => ({ id: movement.id, productId: movement.get("ingredient"), productName: names[String(movement.get("ingredient") || "")] || "Nguyên liệu", stockType: "ingredient", movementType: movement.get("movement_type"), quantityDelta: Number(movement.get("quantity_delta")) || 0, unitCost: Number(movement.get("unit_cost")) || 0, note: movement.get("note") || "", actorName: "", occurredAt: movement.get("occurred_at") }))
+      return c.json(200, { items, movements })
+    }
+    let filter = "store = {:store} && billing_unit != 'hour' && kind != 'service' && is_ingredient != true && uses_ingredients != true"
     const params = { store }
     if (search) { filter += " && name ~ {:search}"; params.search = search }
     const products = $app.findRecordsByFilter("products", filter, "category,name", -1, 0, params)
@@ -103,6 +235,7 @@ routerUse((c) => {
       const reserved = reservedByProduct[product.id] || 0
       return {
         id: product.id,
+        stockType: "product",
         name: product.get("name"),
         category: product.get("category") || "Khác",
         isActive: product.get("is_active") === true,
@@ -130,6 +263,7 @@ routerUse((c) => {
           id: movement.id,
           productId: movement.get("product"),
           productName,
+          stockType: "product",
           movementType: movement.get("movement_type"),
           quantityDelta: Number(movement.get("quantity_delta")) || 0,
           unitCost: Number(movement.get("unit_cost")) || 0,
@@ -143,26 +277,29 @@ routerUse((c) => {
 
   if (method === "POST" && path === "/api/admin/inventory/movement") {
     const input = info.body || {}
-    const productId = String(input.productId || "")
+    const stockType = String(input.stockType || "product")
+    const productId = stockType === "product" ? String(input.itemId || input.productId || "") : ""
+    const ingredientId = stockType === "ingredient" ? String(input.itemId || "") : ""
     const type = String(input.movementType || "")
     const quantity = Number(input.quantity)
     const unitCost = Number(input.unitCost || 0)
     const note = String(input.note || "").trim().slice(0, 500)
-    if (!productId || !["in", "adjustment"].includes(type)) throw new BadRequestError("Thông tin giao dịch kho không hợp lệ")
+    if ((!productId && !ingredientId) || !["product", "ingredient"].includes(stockType) || !["in", "adjustment"].includes(type)) throw new BadRequestError("Thông tin giao dịch kho không hợp lệ")
     if (!Number.isFinite(quantity) || Math.abs(quantity) > 1000000 || Math.round(quantity * 1000) / 1000 !== quantity || quantity === 0 || (type === "in" && quantity < 0)) throw new BadRequestError("Số lượng phải có tối đa 3 chữ số thập phân; nhập kho cần số dương")
     if (!Number.isSafeInteger(unitCost) || unitCost < 0) throw new BadRequestError("Giá nhập phải là số nguyên không âm")
-    const product = $app.findRecordById("products", productId)
-    if (product.get("store") !== store || product.get("billing_unit") === "hour" || product.get("kind") === "service") throw new ForbiddenError("Mặt hàng không thuộc kho cửa hàng")
+    const stockRecord = $app.findRecordById(stockType === "product" ? "products" : "ingredients", productId || ingredientId)
+    if (stockRecord.get("store") !== store || (stockType === "product" && (stockRecord.get("billing_unit") === "hour" || stockRecord.get("kind") === "service" || stockRecord.get("uses_ingredients") === true || stockRecord.get("is_ingredient") === true))) throw new ForbiddenError("Đối tượng không thuộc kho cửa hàng")
     let result
     $app.runInTransaction((txApp) => {
-      const txProduct = txApp.findRecordById("products", productId)
-      if (txProduct.get("store") !== store || txProduct.get("billing_unit") === "hour" || txProduct.get("kind") === "service") throw new ForbiddenError("Mặt hàng không thuộc kho cửa hàng")
-      const onHand = productInventory(txApp, productId)
-      const reserved = reservedQuantity(txApp, productId)
+      const txStock = txApp.findRecordById(stockType === "product" ? "products" : "ingredients", productId || ingredientId)
+      if (txStock.get("store") !== store) throw new ForbiddenError("Đối tượng không thuộc kho cửa hàng")
+      const onHand = stockType === "product" ? productInventory(txApp, productId) : ingredientInventory(txApp, ingredientId)
+      const reserved = stockType === "product" ? reservedQuantity(txApp, productId) : ingredientReserved(txApp, ingredientId)
       if (type === "adjustment" && onHand + quantity < reserved) throw new BadRequestError("Không thể giảm tồn thấp hơn số lượng đang giữ trong hóa đơn")
       const movement = new Record(txApp.findCollectionByNameOrId("inventory_movements"))
       movement.set("store", store)
       movement.set("product", productId)
+      movement.set("ingredient", ingredientId)
       movement.set("movement_type", type)
       movement.set("quantity_delta", quantity)
       movement.set("unit_cost", unitCost)
@@ -172,8 +309,10 @@ routerUse((c) => {
       movement.set("occurred_at", new Date().toISOString())
       txApp.save(movement)
       if (type === "in") {
-        txProduct.set("purchase_price", unitCost)
-        txApp.save(txProduct)
+        const previousCost = Number(txStock.get("purchase_price")) || 0
+        const baseQuantity = Math.max(0, onHand)
+        txStock.set("purchase_price", baseQuantity + quantity > 0 ? Math.round((baseQuantity * previousCost + quantity * unitCost) / (baseQuantity + quantity)) : unitCost)
+        txApp.save(txStock)
       }
       result = { onHand: onHand + quantity, reserved, available: onHand + quantity - reserved }
     })

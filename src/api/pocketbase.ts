@@ -98,6 +98,8 @@ export interface Product {
   purchase_price?: number;
   kind: 'goods' | 'food' | 'drink' | 'service';
   requires_preparation?: boolean;
+  is_ingredient?: boolean;
+  uses_ingredients?: boolean;
   category?: string;
   billing_unit: 'hour' | 'quantity' | 'weight';
   unit_label?: string;
@@ -109,6 +111,26 @@ export interface Product {
 }
 
 export type ProductInput = Omit<Partial<Product>, "image"> & { image?: string | File };
+
+export interface Ingredient {
+  id: string;
+  store: string;
+  product?: string;
+  name: string;
+  unitLabel: string;
+  purchasePrice: number;
+  isActive: boolean;
+  onHand: number;
+  reserved: number;
+  available: number;
+}
+
+export interface RecipeLine {
+  ingredientId: string;
+  ingredientName: string;
+  unitLabel: string;
+  quantity: number;
+}
 
 export interface Table {
   id: string;
@@ -355,6 +377,7 @@ export interface TableBillProductHistoryItem {
 
 export interface InventoryItem {
   id: string;
+  stockType: 'product' | 'ingredient';
   name: string;
   category: string;
   isActive: boolean;
@@ -372,6 +395,7 @@ export interface InventoryMovement {
   id: string;
   productId: string;
   productName: string;
+  stockType: 'product' | 'ingredient';
   movementType: 'in' | 'sale' | 'adjustment';
   quantityDelta: number;
   unitCost: number;

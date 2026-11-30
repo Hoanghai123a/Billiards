@@ -23,6 +23,10 @@ interface AuthContextType {
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
+if (import.meta.hot) {
+  import.meta.hot.accept(() => window.location.reload());
+}
+
 function getLocalizedAuthError(err: any, action: 'login' | 'register'): string {
   const response = err?.response;
   const status = err?.status ?? response?.status;

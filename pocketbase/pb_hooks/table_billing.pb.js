@@ -1014,6 +1014,35 @@ routerAdd("POST", "/api/table-billing/action", (c) => {
       0,
     );
   };
+  const ingredientOnHand = (app, ingredientId) =>
+    app.findRecordsByFilter("inventory_movements", "store = {:store} && ingredient = {:ingredient}", "created", -1, 0, { store, ingredient: ingredientId })
+      .reduce((sum, movement) => sum + (Number(movement.get("quantity_delta")) || 0), 0);
+  const ingredientRequirements = (app, product, quantity) => {
+    if (product.get("uses_ingredients") === true) {
+      return app.findRecordsByFilter("product_recipes", "store = {:store} && product = {:product}", "created", -1, 0, { store, product: product.id })
+        .map((row) => ({ id: String(row.get("ingredient") || ""), quantity: (Number(row.get("quantity")) || 0) * quantity }));
+    }
+    if (product.get("is_ingredient") === true) {
+      const linked = app.findRecordsByFilter("ingredients", "store = {:store} && product = {:product}", "created", 1, 0, { store, product: product.id })[0];
+      return linked ? [{ id: linked.id, quantity }] : [];
+    }
+    return [];
+  };
+  const ingredientReserved = (app, ingredientId, excludeItemId = "") => {
+    return app.findRecordsByFilter("table_bill_items", "store = {:store} && billing_unit != 'hour' && (bill.status = 'open' || bill.status = 'wallet_pending')", "created", -1, 0, { store }).reduce((sum, item) => {
+      if (item.id === excludeItemId || ["cancelled", "approval_pending", "rejected"].includes(String(item.get("queue_status") || ""))) return sum;
+      let product; try { product = app.findRecordById("products", String(item.get("product") || "")); } catch (e) { return sum; }
+      const requirement = ingredientRequirements(app, product, Math.max(0, Number(item.get("quantity")) || 0)).find((row) => row.id === ingredientId);
+      return sum + (requirement ? requirement.quantity : 0);
+    }, 0);
+  };
+  const productPurchasePrice = (app, product) => {
+    const requirements = ingredientRequirements(app, product, 1);
+    if (!requirements.length) return Math.max(0, Math.round(Number(product.get("purchase_price")) || 0));
+    return Math.max(0, Math.round(requirements.reduce((sum, row) => {
+      try { return sum + row.quantity * (Number(app.findRecordById("ingredients", row.id).get("purchase_price")) || 0); } catch (e) { return sum; }
+    }, 0)));
+  };
   const ensureProductAvailable = (
     app,
     productId,
@@ -1021,6 +1050,12 @@ routerAdd("POST", "/api/table-billing/action", (c) => {
     excludeItemId = "",
   ) => {
     if (!inventoryRequired(app)) return;
+    const product = app.findRecordById("products", productId);
+    const requirements = ingredientRequirements(app, product, quantity);
+    if (requirements.length) {
+      for (const row of requirements) if (ingredientOnHand(app, row.id) - ingredientReserved(app, row.id, excludeItemId) < row.quantity) throw new BadRequestError("Tồn nguyên liệu không đủ cho mặt hàng này");
+      return;
+    }
     if (
       productOnHand(app, productId) -
         productReserved(app, productId, excludeItemId) <
@@ -1046,15 +1081,28 @@ routerAdd("POST", "/api/table-billing/action", (c) => {
       } catch (e) {}
       const quantity = Math.max(0, Number(item.get("quantity")) || 0);
       if (!quantity) continue;
-      const row = grouped[productId] || {
+      let product; try { product = app.findRecordById("products", productId); } catch (e) {}
+      const requirements = product ? ingredientRequirements(app, product, quantity) : [];
+      if (requirements.length) {
+        for (const requirement of requirements) {
+          const key = "ingredient:" + requirement.id;
+          const ingredient = app.findRecordById("ingredients", requirement.id);
+          const row = grouped[key] || { stockType: "ingredient", id: requirement.id, quantity: 0, unitCost: Number(ingredient.get("purchase_price")) || 0 };
+          row.quantity += requirement.quantity; grouped[key] = row;
+        }
+        continue;
+      }
+      const row = grouped["product:" + productId] || {
+        stockType: "product", id: productId,
         quantity: 0,
         unitCost: Number(item.get("purchase_price")) || 0,
       };
       row.quantity += quantity;
-      grouped[productId] = row;
+      grouped["product:" + productId] = row;
     }
-    for (const productId in grouped) {
-      const sourceKey = "table-bill-" + bill.id + "-product-" + productId;
+    for (const key in grouped) {
+      const row = grouped[key];
+      const sourceKey = "table-bill-" + bill.id + "-" + row.stockType + "-" + row.id;
       try {
         app.findFirstRecordByFilter(
           "inventory_movements",
@@ -1065,7 +1113,7 @@ routerAdd("POST", "/api/table-billing/action", (c) => {
       } catch (e) {}
       if (
         inventoryRequired(app) &&
-        productOnHand(app, productId) < grouped[productId].quantity
+        (row.stockType === "product" ? productOnHand(app, row.id) : ingredientOnHand(app, row.id)) < row.quantity
       )
         throw new BadRequestError(
           "Tồn kho thực tế không đủ để hoàn tất hóa đơn",
@@ -1074,10 +1122,11 @@ routerAdd("POST", "/api/table-billing/action", (c) => {
         app.findCollectionByNameOrId("inventory_movements"),
       );
       movement.set("store", store);
-      movement.set("product", productId);
+      movement.set("product", row.stockType === "product" ? row.id : "");
+      movement.set("ingredient", row.stockType === "ingredient" ? row.id : "");
       movement.set("movement_type", "sale");
-      movement.set("quantity_delta", -grouped[productId].quantity);
-      movement.set("unit_cost", grouped[productId].unitCost);
+      movement.set("quantity_delta", -row.quantity);
+      movement.set("unit_cost", row.unitCost);
       movement.set("reference_type", "table_bill");
       movement.set("reference_id", bill.id);
       movement.set("source_key", sourceKey);
@@ -2820,7 +2869,7 @@ routerAdd("POST", "/api/table-billing/action", (c) => {
         item.set("billing_unit", unit);
         item.set("unit_label", product.get("unit_label") || (unit === "weight" ? "kg" : "lần"));
         item.set("unit_price", price);
-        item.set("purchase_price", Math.max(0, Math.round(Number(product.get("purchase_price")) || 0)));
+        item.set("purchase_price", productPurchasePrice(txApp, product));
         if (unit === "hour") item.set("time_pricing", normalizeTimePricing(product.getString("time_pricing"), true));
         item.set("quantity", itemQuantity);
         item.set("started_at", unit === "hour" ? openedAt : "");
@@ -3361,7 +3410,7 @@ routerAdd("POST", "/api/table-billing/action", (c) => {
         item.set("billing_unit", unit);
         item.set("unit_label", product.get("unit_label") || (unit === "hour" ? "giờ" : unit === "weight" ? "kg" : "lần"));
         item.set("unit_price", price);
-        item.set("purchase_price", Math.max(0, Math.round(Number(product.get("purchase_price")) || 0)));
+        item.set("purchase_price", productPurchasePrice(txApp, product));
         if (timePricing) item.set("time_pricing", timePricing);
         item.set("quantity", quantity);
         item.set("started_at", unit === "hour" && !approvalRequired ? selectedAt : "");
