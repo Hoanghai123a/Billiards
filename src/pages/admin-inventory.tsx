@@ -10,6 +10,7 @@ import AdminNav from "@/components/admin-nav";
 import { useAuth } from "@/contexts/AuthContext";
 import { formatMoneyInput, handleMoneyInput } from "@/utils/format";
 import { formatVietnamDateTime } from "@/utils/format";
+import { calculateInventoryForecast } from "@/utils/inventory-forecast";
 
 const money = (value: number) =>
   `${Math.round(Number(value || 0)).toLocaleString("vi-VN")}đ`;
@@ -34,6 +35,20 @@ const htmlEscape = (value: string | number) =>
     .replace(/"/g, "&quot;")
     .replace(/'/g, "&#39;");
 type MoveKind = "in" | "adjustment";
+type PrintOptions = { products: boolean; ingredients: boolean };
+
+const PRINT_OPTIONS_KEY = "billiard:inventory-print-options:v1";
+const readPrintOptions = (): PrintOptions => {
+  try {
+    const saved = JSON.parse(localStorage.getItem(PRINT_OPTIONS_KEY) || "null");
+    return {
+      products: saved?.products !== false,
+      ingredients: saved?.ingredients !== false,
+    };
+  } catch {
+    return { products: true, ingredients: true };
+  }
+};
 
 function downloadExcel(
   sheets: { name: string; headers: string[]; rows: (string | number)[][]; numericColumns: number[] }[],
@@ -97,6 +112,8 @@ export default function AdminInventoryPage() {
   const [saving, setSaving] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [printing, setPrinting] = useState(false);
+  const [printSheetOpen, setPrintSheetOpen] = useState(false);
+  const [printOptions, setPrintOptions] = useState(readPrintOptions);
   const [query, setQuery] = useState("");
   const [stockType, setStockType] = useState<"product" | "ingredient">(
     "product",
@@ -107,6 +124,14 @@ export default function AdminInventoryPage() {
   const [quantity, setQuantity] = useState("");
   const [unitCost, setUnitCost] = useState("");
   const [note, setNote] = useState("");
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(PRINT_OPTIONS_KEY, JSON.stringify(printOptions));
+    } catch {
+      // Việc in vẫn hoạt động khi trình duyệt chặn bộ nhớ cục bộ.
+    }
+  }, [printOptions]);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -177,7 +202,7 @@ export default function AdminInventoryPage() {
     .slice()
     .sort((a, b) => a.category.localeCompare(b.category, "vi") || a.name.localeCompare(b.name, "vi"))
     .map((item) => {
-      const dailyUse = item.output10Days / 10;
+      const forecast = calculateInventoryForecast(item.available, item.output10Days, item.outputDays10);
       return [
         item.name,
         item.category,
@@ -187,13 +212,8 @@ export default function AdminInventoryPage() {
         item.available,
         item.output10Days,
         item.outputDays10,
-        dailyUse ? item.available / dailyUse : "Chưa đủ dữ liệu",
-        dailyUse
-          ? Math.max(
-              0,
-              Math.ceil((dailyUse * 7 * 1.1 - item.available) * 1000) / 1000,
-            )
-          : "Chưa đủ dữ liệu",
+        forecast.daysLeft ?? "Chưa đủ dữ liệu",
+        forecast.suggested ?? "Chưa đủ dữ liệu",
       ];
     });
 
@@ -236,6 +256,7 @@ export default function AdminInventoryPage() {
   };
 
   const printInventory = async () => {
+    if (!printOptions.products && !printOptions.ingredients) return;
     const popup = window.open("", "_blank", "width=360,height=640");
     if (!popup) {
       openSnackbar({
@@ -245,11 +266,12 @@ export default function AdminInventoryPage() {
       });
       return;
     }
+    setPrintSheetOpen(false);
     setPrinting(true);
     try {
       const [products, ingredients] = await Promise.all([
-        inventoryService.list("", "product"),
-        inventoryService.list("", "ingredient"),
+        printOptions.products ? inventoryService.list("", "product") : Promise.resolve(null),
+        printOptions.ingredients ? inventoryService.list("", "ingredient") : Promise.resolve(null),
       ]);
       const rows = (printItems: InventoryItem[], showCategory: boolean) => {
         let category = "";
@@ -265,8 +287,14 @@ export default function AdminInventoryPage() {
         return content || '<tr><td colspan="2">Không có dữ liệu</td></tr>';
       };
       const printedAt = formatVietnamDateTime(new Date());
+      const productSection = products
+        ? `<h2>Mặt hàng</h2><table><thead><tr><th>Mặt hàng</th><th class="quantity">Tồn hiện có</th></tr></thead><tbody>${rows(products.items, true)}</tbody></table>`
+        : "";
+      const ingredientSection = ingredients
+        ? `<h2>Nguyên liệu</h2><table><thead><tr><th>Nguyên liệu</th><th class="quantity">Tồn hiện có</th></tr></thead><tbody>${rows(ingredients.items, false)}</tbody></table>`
+        : "";
       popup.document.write(
-        `<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Danh sách tồn kho</title><style>@page{size:58mm auto;margin:0}*{box-sizing:border-box}html,body{margin:0;padding:0;background:#fff;color:#111;font:10px/1.35 Arial,"DejaVu Sans",sans-serif}.receipt{width:48mm;max-width:100%;margin:0 auto;padding:3mm 0;overflow-wrap:anywhere}h1{margin:0 0 3px;text-align:center;font-size:13px}h2{margin:8px 0 2px;font-size:11px;text-transform:uppercase}.printed-at{margin-bottom:5px;color:#222;font-size:10px;font-weight:700}table{width:100%;border-collapse:collapse;table-layout:fixed}th,td{width:50%;padding:4px 0;border-bottom:1px dashed #888;text-align:left;vertical-align:top;overflow-wrap:anywhere}th:first-child,td:first-child{padding-right:4px}th.quantity,td.quantity{text-align:right}.category th{width:100%;padding-top:7px;border-bottom:1px solid #333;font-size:10px;text-transform:uppercase}@media print{html,body{width:58mm}}</style></head><body><main class="receipt"><h1>Danh sách tồn kho</h1><div class="printed-at">In lúc ${htmlEscape(printedAt)}</div><h2>Mặt hàng</h2><table><thead><tr><th>Mặt hàng</th><th class="quantity">Tồn hiện có</th></tr></thead><tbody>${rows(products.items, true)}</tbody></table><h2>Nguyên liệu</h2><table><thead><tr><th>Nguyên liệu</th><th class="quantity">Tồn hiện có</th></tr></thead><tbody>${rows(ingredients.items, false)}</tbody></table></main><script>window.onload=()=>{window.focus();window.print()}</script></body></html>`,
+        `<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Danh sách tồn kho</title><style>@page{size:58mm auto;margin:0}*{box-sizing:border-box}html,body{margin:0;padding:0;background:#fff;color:#111;font:10px/1.35 Arial,"DejaVu Sans",sans-serif}.receipt{width:48mm;max-width:100%;margin:0 auto;padding:3mm 0;overflow-wrap:anywhere}h1{margin:0 0 3px;text-align:center;font-size:13px}h2{margin:8px 0 2px;font-size:11px;text-transform:uppercase}.printed-at{margin-bottom:5px;color:#222;font-size:10px;font-weight:700}table{width:100%;border-collapse:collapse;table-layout:fixed}th,td{width:50%;padding:4px 0;border-bottom:1px dashed #888;text-align:left;vertical-align:top;overflow-wrap:anywhere}th:first-child,td:first-child{padding-right:4px}th.quantity,td.quantity{text-align:right}.category th{width:100%;padding-top:7px;border-bottom:1px solid #333;font-size:10px;text-transform:uppercase}@media print{html,body{width:58mm}}</style></head><body><main class="receipt"><h1>Danh sách tồn kho</h1><div class="printed-at">In lúc ${htmlEscape(printedAt)}</div>${productSection}${ingredientSection}</main><script>window.onload=()=>{window.focus();window.print()}</script></body></html>`,
       );
       popup.document.close();
     } catch (error) {
@@ -349,7 +377,7 @@ export default function AdminInventoryPage() {
             <button
               type="button"
               disabled={loading || printing}
-              onClick={() => void printInventory()}
+              onClick={() => setPrintSheetOpen(true)}
               className="flex min-h-10 min-w-0 items-center justify-center gap-1 rounded-lg bg-slate-800 px-1 text-sm font-semibold whitespace-nowrap text-white disabled:opacity-50"
             >
               <Icon icon="zi-print" />
@@ -469,16 +497,11 @@ export default function AdminInventoryPage() {
                   </div>
                 </div>
                 {(() => {
-                  const dailyUse = item.output10Days / 10;
-                  const daysLeft = dailyUse ? item.available / dailyUse : null;
-                  const suggested = dailyUse
-                    ? Math.max(
-                        0,
-                        Math.ceil(
-                          (dailyUse * 7 * 1.1 - item.available) * 1000,
-                        ) / 1000,
-                      )
-                    : null;
+                  const { daysLeft, suggested } = calculateInventoryForecast(
+                    item.available,
+                    item.output10Days,
+                    item.outputDays10,
+                  );
                   return (
                     <div className="mt-2 grid grid-cols-2 gap-2 rounded-md bg-slate-50 p-2">
                       <div>
@@ -612,6 +635,64 @@ export default function AdminInventoryPage() {
           )}
         </section>
       </main>
+
+      <Sheet
+        visible={printSheetOpen}
+        onClose={() => !printing && setPrintSheetOpen(false)}
+        autoHeight
+        swipeToClose
+        unmountOnClose
+      >
+        <Box className="space-y-4 px-4 pb-[calc(env(safe-area-inset-bottom,0px)+24px)] pt-4">
+          <div className="flex items-center justify-between">
+            <div>
+              <Text.Title size="small">Chọn nội dung in</Text.Title>
+              <Text size="xSmall" className="mt-1 block text-slate-500">
+                Lựa chọn được ghi nhớ trên thiết bị này.
+              </Text>
+            </div>
+            <button
+              type="button"
+              aria-label="Đóng lựa chọn in"
+              onClick={() => setPrintSheetOpen(false)}
+              className="flex h-9 w-9 items-center justify-center rounded-lg bg-slate-100"
+            >
+              <Icon icon="zi-close" />
+            </button>
+          </div>
+          <fieldset className="space-y-2">
+            <legend className="sr-only">Nội dung cần in</legend>
+            {([
+              ["products", "Mặt hàng"],
+              ["ingredients", "Nguyên liệu"],
+            ] as const).map(([key, label]) => (
+              <label key={key} className="flex min-h-12 items-center gap-3 rounded-lg border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-800">
+                <input
+                  type="checkbox"
+                  checked={printOptions[key]}
+                  onChange={(event) => setPrintOptions((current) => ({ ...current, [key]: event.target.checked }))}
+                  className="h-5 w-5 shrink-0 accent-emerald-700"
+                />
+                {label}
+              </label>
+            ))}
+          </fieldset>
+          <button
+            type="button"
+            disabled={printing || (!printOptions.products && !printOptions.ingredients)}
+            onClick={() => void printInventory()}
+            className="flex min-h-12 w-full items-center justify-center gap-2 rounded-lg bg-slate-800 text-sm font-semibold text-white disabled:opacity-50"
+          >
+            {printing && <Spinner />}
+            {printing ? "Đang in..." : "In danh sách đã chọn"}
+          </button>
+          {!printOptions.products && !printOptions.ingredients && (
+            <Text size="xSmall" className="block text-center text-amber-700">
+              Chọn ít nhất một nội dung để in.
+            </Text>
+          )}
+        </Box>
+      </Sheet>
 
       <Sheet
         visible={!!selected}

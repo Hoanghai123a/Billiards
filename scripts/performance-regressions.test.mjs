@@ -94,3 +94,12 @@ test("unused legacy menu components and their dependencies stay removed", () => 
   }
   for (const name of ["axios", "dayjs", "jotai"]) assert.equal(packageJson.dependencies[name], undefined);
 });
+
+test("inventory print remembers and applies the selected sections", () => {
+  const inventory = read("src/pages/admin-inventory.tsx");
+  assert.match(inventory, /billiard:inventory-print-options:v1/);
+  assert.match(inventory, /type="checkbox"/);
+  assert.match(inventory, /printOptions\.products \? inventoryService\.list/);
+  assert.match(inventory, /printOptions\.ingredients \? inventoryService\.list/);
+  assert.match(inventory, /!printOptions\.products && !printOptions\.ingredients/);
+});
