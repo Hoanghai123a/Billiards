@@ -1,8 +1,57 @@
-import pb, { Store, User, Product, ProductInput, ProductCategory, Table, TableLayout, TableMap, TableBill, TableBillSessionSummary, TableBillCustomer, TableBillProduct, TableBillHistoryEvent, TableBillingReport, TableBillProductHistoryItem, AdminDashboardReport, InventoryItem, InventoryMovement, InventorySettings, Customer, WalletOrder, WalletSummary, WalletTransactionPage, WalletUser, WalletTopup, WalletTopupCreateResult, WalletTopupPayment, WalletPromoSettings, XuAdminUser, XuCheckinResult, XuRedemption, XuReferralSummary, XuReward, XuSettings, XuSummary, XuTransactionPage, BillPaymentSettings, AdminNotification, Promotion, CustomerSegmentData, StaffAccount, StaffAttendance, StaffQueueItem, AuditLog } from './pocketbase';
+import pb, { Store, User, Product, ProductInput, ProductCategory, Table, TableLayout, TableMap, TableBill, TableBillSessionSummary, TableBillCustomer, TableBillProduct, TableBillHistoryEvent, TableBillingReport, TableBillProductHistoryItem, AdminDashboardReport, InventoryItem, InventoryMovement, InventorySettings, Customer, WalletOrder, WalletSummary, WalletTransactionPage, WalletUser, WalletTopup, WalletTopupCreateResult, WalletTopupPayment, WalletPromoSettings, XuAdminUser, XuCheckinResult, XuRedemption, XuReferralSummary, XuReward, XuSettings, XuSummary, XuTransactionPage, BillPaymentSettings, AdminNotification, Promotion, CustomerSegmentData, StaffAccount, StaffAttendance, StaffQueueItem, AuditLog, NewsPost, NewsComment, NewsPostStatus, NewsBlockedAccount } from './pocketbase';
 import { clearSessionCachePrefix, readSessionCache, removeSessionCache, writeSessionCache } from '@/utils/session-cache';
 
 const currentStoreId = () => String((pb.authStore.model as { store?: string } | null)?.store || '');
 const cacheKey = (prefix: string, storeId = currentStoreId()) => `${prefix}:${storeId}:v1`;
+
+type NewsPage = { items: NewsPost[]; page: number; hasMore: boolean };
+const newsPostForm = (input: { content: string; image?: File | null; removeImage?: boolean }) => {
+  const body = new FormData();
+  body.set('content', input.content);
+  if (input.image) body.set('image', input.image);
+  if (input.removeImage) body.set('removeImage', 'true');
+  return body;
+};
+
+export const newsImageUrl = (post: Pick<NewsPost, 'id' | 'image' | 'imageToken'>) => post.image
+  ? `${window.location.origin}/api/public/pb/api/files/news_posts/${encodeURIComponent(post.id)}/${encodeURIComponent(post.image)}?thumb=800x0&token=${encodeURIComponent(post.imageToken)}`
+  : '';
+
+export const avatarUrl = (person?: { id: string; avatar?: string } | null) => person?.avatar
+  ? `${window.location.origin}/api/public/pb/api/files/users/${encodeURIComponent(person.id)}/${encodeURIComponent(person.avatar)}?thumb=128x128`
+  : '';
+
+export const profileService = {
+  async updateAvatar(userId: string, avatar: File) {
+    const body = new FormData();
+    body.set('avatar', avatar);
+    const user = await pb.collection('users').update<User>(userId, body);
+    pb.authStore.save(pb.authStore.token, user);
+    return user;
+  },
+};
+
+export const newsService = {
+  list(page = 1) { return pb.send<NewsPage>(`/api/news/posts?page=${page}`, { method: 'GET' }); },
+  get(postId: string) { return pb.send<NewsPost>(`/api/news/posts?post=${encodeURIComponent(postId)}`, { method: 'GET' }); },
+  listMine(page = 1) { return pb.send<NewsPage>(`/api/news/my-posts?page=${page}`, { method: 'GET' }); },
+  create(input: { content: string; image?: File | null }) { return pb.send<NewsPost>('/api/news/posts', { method: 'POST', body: newsPostForm(input) }); },
+  update(id: string, input: { content: string; image?: File | null; removeImage?: boolean }) { return pb.send<NewsPost>(`/api/news/posts/${encodeURIComponent(id)}`, { method: 'PATCH', body: newsPostForm(input) }); },
+  remove(id: string) { return pb.send<{ ok: boolean }>(`/api/news/posts/${encodeURIComponent(id)}`, { method: 'DELETE' }); },
+  comments(id: string) { return pb.send<{ items: NewsComment[] }>(`/api/news/posts/${encodeURIComponent(id)}/comments`, { method: 'GET' }); },
+  comment(id: string, content: string) { return pb.send<NewsComment>(`/api/news/posts/${encodeURIComponent(id)}/comments`, { method: 'POST', body: { content } }); },
+  removeComment(id: string) { return pb.send<{ ok: boolean }>(`/api/news/comments/${encodeURIComponent(id)}`, { method: 'DELETE' }); },
+  react(id: string) { return pb.send<{ liked: boolean; likeCount: number }>(`/api/news/posts/${encodeURIComponent(id)}/reaction`, { method: 'POST' }); },
+};
+
+export const newsAdminService = {
+  list(status: NewsPostStatus, page = 1) { return pb.send<NewsPage>(`/api/admin/news/posts?status=${status}&page=${page}`, { method: 'GET' }); },
+  approve(id: string) { return pb.send<NewsPost>(`/api/admin/news/posts/${encodeURIComponent(id)}/approve`, { method: 'POST' }); },
+  reject(id: string, reason: string) { return pb.send<NewsPost>(`/api/admin/news/posts/${encodeURIComponent(id)}/reject`, { method: 'POST', body: { reason } }); },
+  remove(id: string) { return newsService.remove(id); },
+  blockedAccounts() { return pb.send<{ items: NewsBlockedAccount[] }>('/api/admin/news/accounts', { method: 'GET' }); },
+  blockAccount(id: string, blocked: boolean, reason = '') { return pb.send<{ id: string; blocked: boolean }>(`/api/admin/news/accounts/${encodeURIComponent(id)}/block`, { method: 'PATCH', body: { blocked, reason } }); },
+};
 
 export const registrationAdminService = {
   get() {

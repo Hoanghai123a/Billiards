@@ -10,11 +10,6 @@ export default () => {
       host: "0.0.0.0",
       port: 5174,
       strictPort: true,
-      hmr: {
-        host: "127.0.0.1",
-        port: 5174,
-        clientPort: 5174,
-      },
       allowedHosts: ["h2.chamcongchua.com"],
       proxy: {
         "/api/public/pb": {

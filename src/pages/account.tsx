@@ -2,13 +2,38 @@ import { useEffect, useState } from "react";
 import { Icon, Page, Spinner, Text, useSnackbar } from "zmp-ui";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
-import { adminNotificationService, billPaymentService, walletService } from "@/api/services";
+import { adminNotificationService, avatarUrl, billPaymentService, profileService, walletService } from "@/api/services";
 import type { AdminNotification, BillPaymentSettings, WalletSummary } from "@/api/pocketbase";
 import { readSessionCache, writeSessionCache } from "@/utils/session-cache";
 import logo from "@/images/logo.jpg";
 
 type VietQrBank = { code: string; bin: string; name: string; shortName: string; isTransfer: number };
 const VIETQR_BANKS_CACHE_KEY = "billiard:vietqr-banks:v1";
+const MAX_AVATAR_INPUT = 10 * 1024 * 1024;
+
+async function compressAvatar(file: File): Promise<File> {
+  const url = URL.createObjectURL(file);
+  try {
+    const source = new Image();
+    await new Promise<void>((resolve, reject) => {
+      source.onload = () => resolve();
+      source.onerror = () => reject(new Error("Không thể đọc ảnh này"));
+      source.src = url;
+    });
+    const side = Math.min(source.width, source.height);
+    const canvas = document.createElement("canvas");
+    canvas.width = 512;
+    canvas.height = 512;
+    const context = canvas.getContext("2d");
+    if (!context) throw new Error("Thiết bị không hỗ trợ nén ảnh");
+    context.drawImage(source, (source.width - side) / 2, (source.height - side) / 2, side, side, 0, 0, 512, 512);
+    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.82));
+    if (!blob || blob.size > 1024 * 1024) throw new Error("Không thể nén ảnh xuống dung lượng phù hợp");
+    return new File([blob], "anh-dai-dien.jpg", { type: "image/jpeg" });
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
 
 const PAGE_CLASS =
   "flex flex-col bg-white pb-[calc(env(safe-area-inset-bottom,0px)+96px)] dark:bg-black";
@@ -24,6 +49,7 @@ function AccountPage() {
   const [banks, setBanks] = useState<VietQrBank[]>([]);
   const [banksLoading, setBanksLoading] = useState(true);
   const [banksError, setBanksError] = useState("");
+  const [avatarSaving, setAvatarSaving] = useState(false);
   const navigate = useNavigate();
   const { openSnackbar } = useSnackbar();
 
@@ -131,6 +157,23 @@ function AccountPage() {
     navigate("/login");
   };
 
+  const updateAvatar = async (file?: File) => {
+    if (!file || !user) return;
+    if (!["image/jpeg", "image/png", "image/webp"].includes(file.type) || file.size > MAX_AVATAR_INPUT) {
+      openSnackbar({ text: "Ảnh phải là JPG, PNG hoặc WebP và không vượt quá 10 MB", type: "warning", position: "top" });
+      return;
+    }
+    setAvatarSaving(true);
+    try {
+      await profileService.updateAvatar(user.id, await compressAvatar(file));
+      openSnackbar({ text: "Đã cập nhật ảnh đại diện", type: "success", position: "top" });
+    } catch (error: any) {
+      openSnackbar({ text: error?.response?.message || error?.message || "Không thể cập nhật ảnh đại diện", type: "error", position: "top" });
+    } finally {
+      setAvatarSaving(false);
+    }
+  };
+
   if (isLoading) {
     return (
       <Page className={PAGE_CLASS + " items-center justify-center"}>
@@ -148,7 +191,11 @@ function AccountPage() {
     <Page className={PAGE_CLASS}>
       <div className="h-[104px] shrink-0">
         <header className="h2-glass-surface fixed inset-x-0 top-0 z-30 flex w-full items-center gap-3 rounded-b-2xl border-b border-orange-100 px-4 pb-3 pt-11">
-          <img src={logo} alt="Logo H2 Billiards" className="h-12 w-12 shrink-0 rounded-lg shadow-md" />
+          <label className={`relative h-12 w-12 shrink-0 ${avatarSaving ? "cursor-wait opacity-60" : "cursor-pointer"}`} aria-label="Đổi ảnh đại diện">
+            <img src={avatarUrl(user) || logo} alt={`Ảnh đại diện của ${user.fullname || user.username}`} className="h-12 w-12 rounded-full object-cover shadow-md" />
+            <span className="absolute -bottom-1 -right-1 flex h-5 w-5 items-center justify-center rounded-full bg-emerald-700 text-white"><Icon icon="zi-camera" size={12} /></span>
+            <input type="file" accept="image/jpeg,image/png,image/webp" disabled={avatarSaving} className="sr-only" onChange={(event) => { void updateAvatar(event.target.files?.[0]); event.currentTarget.value = ""; }} />
+          </label>
           <div className="flex min-w-0 flex-1 flex-col gap-1">
             <Text.Title size="small" className="truncate text-slate-900">
               {user.fullname || user.username}

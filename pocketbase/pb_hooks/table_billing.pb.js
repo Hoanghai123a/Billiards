@@ -4010,7 +4010,7 @@ routerAdd("POST", "/api/table-billing/action", (c) => {
       bill.set("payment_error", "");
       bill.set("status", "paid");
       txApp.save(bill);
-      markBillNotificationsRead(txApp, store, auth.id, bill.id);
+      markBillNotificationsRead(txApp, store, "", bill.id);
       if (shouldReleaseTable(txApp, table.id)) {
         table.set("status", "available");
         txApp.save(table);
@@ -4240,7 +4240,7 @@ routerAdd("POST", "/api/table-billing/action", (c) => {
       bill.set("payment_error", "");
       bill.set("status", "paid");
       txApp.save(bill);
-      markBillNotificationsRead(txApp, store, auth.id, bill.id);
+      markBillNotificationsRead(txApp, store, "", bill.id);
       if (shouldReleaseTable(txApp, table.id)) {
         table.set("status", "available");
         txApp.save(table);

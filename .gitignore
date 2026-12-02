@@ -46,3 +46,6 @@ pocketbase/*.exe
 pocketbase/*.log
 pocketbase/*.pid
 pocketbase/test_*.txt
+
+pocketbase/pb_data-before-restore/
+pocketbase/pb_data-old/

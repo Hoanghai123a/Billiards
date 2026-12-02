@@ -47,6 +47,7 @@ export interface AdminNotification {
 export interface User {
   id: string;
   username: string;
+  avatar?: string;
   email?: string;
   phone?: string;
   fullname?: string;
@@ -56,8 +57,51 @@ export interface User {
   verified: boolean;
   is_approved?: boolean;
   is_locked?: boolean;
+  news_blocked?: boolean;
   created: string;
   updated: string;
+}
+
+export type NewsPostStatus = 'pending' | 'published' | 'rejected';
+
+export interface NewsAuthor {
+  id: string;
+  name: string;
+  role: 'admin' | 'staff' | 'user';
+  avatar: string;
+}
+
+export interface NewsPost {
+  id: string;
+  content: string;
+  image: string;
+  imageToken: string;
+  status: NewsPostStatus;
+  rejectionReason: string;
+  author: NewsAuthor;
+  likeCount: number;
+  commentCount: number;
+  liked: boolean;
+  created: string;
+  updated: string;
+}
+
+export interface NewsComment {
+  id: string;
+  content: string;
+  author: NewsAuthor;
+  created: string;
+}
+
+export interface NewsBlockedAccount {
+  id: string;
+  username: string;
+  fullname: string;
+  avatar: string;
+  role: 'staff' | 'user';
+  blocked: boolean;
+  reason: string;
+  blockedAt: string;
 }
 
 export interface ProductTimePeriod {

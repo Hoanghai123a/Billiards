@@ -36,6 +36,7 @@ const htmlEscape = (value: string | number) =>
     .replace(/'/g, "&#39;");
 type MoveKind = "in" | "adjustment";
 type PrintOptions = { products: boolean; ingredients: boolean };
+type ForecastSheet = "alerts" | "suggestions" | null;
 
 const PRINT_OPTIONS_KEY = "billiard:inventory-print-options:v1";
 const readPrintOptions = (): PrintOptions => {
@@ -61,7 +62,7 @@ function downloadExcel(
           `<row r="${rowIndex + 1}">${row
             .map((value, columnIndex) => {
               const cell = `${String.fromCharCode(65 + columnIndex)}${rowIndex + 1}`;
-              return rowIndex > 0 && numericColumns.includes(columnIndex)
+              return rowIndex > 0 && numericColumns.includes(columnIndex) && typeof value === "number"
                 ? `<c r="${cell}"><v>${Number(value) || 0}</v></c>`
                 : `<c r="${cell}" t="inlineStr"><is><t xml:space="preserve">${xmlEscape(value)}</t></is></c>`;
             })
@@ -113,6 +114,7 @@ export default function AdminInventoryPage() {
   const [exporting, setExporting] = useState(false);
   const [printing, setPrinting] = useState(false);
   const [printSheetOpen, setPrintSheetOpen] = useState(false);
+  const [forecastSheet, setForecastSheet] = useState<ForecastSheet>(null);
   const [printOptions, setPrintOptions] = useState(readPrintOptions);
   const [query, setQuery] = useState("");
   const [stockType, setStockType] = useState<"product" | "ingredient">(
@@ -169,6 +171,18 @@ export default function AdminInventoryPage() {
     );
   }, [items, query]);
 
+  const forecastRows = useMemo(
+    () => items.map((item) => ({
+      item,
+      ...calculateInventoryForecast(item.available, item.output10Days, item.outputDays10),
+    })),
+    [items],
+  );
+  const alertRows = useMemo(
+    () => forecastRows.filter(({ daysLeft }) => daysLeft !== null && daysLeft < 2),
+    [forecastRows],
+  );
+
   const exportMovements = () => {
     const headers = [
       "Thời gian",
@@ -196,6 +210,23 @@ export default function AdminInventoryPage() {
       [{ name: "Lịch sử kho", headers, rows, numericColumns: [3, 4] }],
       `lich-su-kho-${new Date().toISOString().slice(0, 10)}.xlsx`,
     );
+  };
+
+  const exportForecast = () => {
+    const itemLabel = stockType === "ingredient" ? "Nguyên liệu" : "Mặt hàng";
+    downloadExcel([{
+      name: "Đề xuất nhập",
+      headers: [itemLabel, "Danh mục", "Đơn vị", "Dùng trung bình / ngày", "Tồn đủ dùng (ngày)", "Đề xuất nhập 7 ngày + 10%"],
+      rows: forecastRows.map(({ item, dailyUse, daysLeft, suggested }) => [
+        item.name,
+        item.category,
+        item.unitLabel || "lần",
+        dailyUse ?? "Chưa đủ dữ liệu",
+        daysLeft ?? "Chưa đủ dữ liệu",
+        suggested ?? "Chưa đủ dữ liệu",
+      ]),
+      numericColumns: [3, 4, 5],
+    }], "de-xuat-nhap-" + stockType + "-" + new Date().toISOString().slice(0, 10) + ".xlsx");
   };
 
   const inventoryRows = (inventoryItems: InventoryItem[]) => inventoryItems
@@ -496,66 +527,6 @@ export default function AdminInventoryPage() {
                     </Text>
                   </div>
                 </div>
-                {(() => {
-                  const { daysLeft, suggested } = calculateInventoryForecast(
-                    item.available,
-                    item.output10Days,
-                    item.outputDays10,
-                  );
-                  return (
-                    <div className="mt-2 grid grid-cols-2 gap-2 rounded-md bg-slate-50 p-2">
-                      <div>
-                        <Text size="xSmall" className="text-slate-500">
-                          Xuất 10 ngày
-                        </Text>
-                        <Text
-                          size="small"
-                          className="mt-1 block font-semibold text-slate-800"
-                        >
-                          {item.output10Days.toLocaleString("vi-VN")}{" "}
-                          {item.unitLabel || "lần"}
-                        </Text>
-                      </div>
-                      <div>
-                        <Text size="xSmall" className="text-slate-500">
-                          Ngày có bán
-                        </Text>
-                        <Text
-                          size="small"
-                          className="mt-1 block font-semibold text-slate-800"
-                        >
-                          {item.outputDays10 || "Chưa đủ dữ liệu"}
-                        </Text>
-                      </div>
-                      <div>
-                        <Text size="xSmall" className="text-slate-500">
-                          Tồn đủ dùng
-                        </Text>
-                        <Text
-                          size="small"
-                          className="mt-1 block font-semibold text-slate-800"
-                        >
-                          {daysLeft === null
-                            ? "Chưa đủ dữ liệu"
-                            : `${Math.max(0, daysLeft).toLocaleString("vi-VN", { maximumFractionDigits: 1 })} ngày`}
-                        </Text>
-                      </div>
-                      <div className="col-span-2 border-t border-slate-200 pt-2">
-                        <Text size="xSmall" className="text-slate-500">
-                          Đề xuất nhập cho 7 ngày tới + 10%
-                        </Text>
-                        <Text
-                          size="small"
-                          className={`mt-1 block font-bold ${suggested ? "text-rose-700" : "text-emerald-700"}`}
-                        >
-                          {suggested === null
-                            ? "Chưa đủ dữ liệu"
-                            : `${suggested.toLocaleString("vi-VN")} ${item.unitLabel || "lần"}`}
-                        </Text>
-                      </div>
-                    </div>
-                  );
-                })()}
                 <button
                   type="button"
                   onClick={() => openMove(item, "adjustment")}
@@ -635,6 +606,115 @@ export default function AdminInventoryPage() {
           )}
         </section>
       </main>
+
+      {!loading && items.length > 0 && (
+        <aside
+          aria-label="Thông tin dự báo kho"
+          className="fixed right-4 z-30 flex flex-col items-end gap-2"
+          style={{ bottom: "calc(env(safe-area-inset-bottom, 0px) + 88px)" }}
+        >
+          {alertRows.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setForecastSheet("alerts")}
+              className="flex min-h-11 items-center gap-2 rounded-full bg-rose-600 px-4 text-sm font-bold text-white shadow-lg"
+            >
+              <span aria-hidden="true" className="flex h-5 w-5 items-center justify-center rounded-full bg-white text-xs font-black text-rose-600">!</span>
+              Cảnh báo
+              <span className="rounded-full bg-white/20 px-2 py-0.5 text-xs">{alertRows.length}</span>
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => setForecastSheet("suggestions")}
+            className="flex min-h-11 items-center gap-2 rounded-full bg-emerald-700 px-4 text-sm font-bold text-white shadow-lg"
+          >
+            <Icon icon="zi-list-1" />
+            Đề xuất nhập
+          </button>
+        </aside>
+      )}
+
+      <Sheet
+        visible={forecastSheet !== null}
+        onClose={() => setForecastSheet(null)}
+        autoHeight
+        swipeToClose
+        unmountOnClose
+      >
+        <Box className="px-4 pb-[calc(env(safe-area-inset-bottom,0px)+24px)] pt-4">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <Text.Title size="small">
+                {forecastSheet === "alerts" ? "Cảnh báo tồn dưới 2 ngày" : "Đề xuất nhập kho"}
+              </Text.Title>
+              <Text size="xSmall" className="mt-1 block text-slate-500">
+                {stockType === "ingredient" ? "Nguyên liệu" : "Mặt hàng"} · Dựa trên số ngày có phát sinh bán trong 10 ngày gần nhất
+              </Text>
+            </div>
+            <button
+              type="button"
+              aria-label="Đóng thông tin dự báo kho"
+              onClick={() => setForecastSheet(null)}
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-slate-100"
+            >
+              <Icon icon="zi-close" />
+            </button>
+          </div>
+
+          <div className="mt-4 max-h-[58vh] space-y-2 overflow-y-auto overscroll-contain pr-1">
+            {(forecastSheet === "alerts" ? alertRows : forecastRows).map(({ item, dailyUse, daysLeft, suggested }) => (
+              <article key={item.id} className="rounded-lg border border-slate-200 bg-white p-3">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <Text size="small" className="font-semibold text-slate-900">{item.name}</Text>
+                    <Text size="xSmall" className="mt-1 block text-slate-500">{item.category} · {item.unitLabel || "lần"}</Text>
+                  </div>
+                  {forecastSheet === "alerts" && daysLeft !== null && (
+                    <span className="shrink-0 rounded-full bg-rose-100 px-2.5 py-1 text-xs font-bold text-rose-700">
+                      Còn {daysLeft.toLocaleString("vi-VN", { maximumFractionDigits: 1 })} ngày
+                    </span>
+                  )}
+                </div>
+
+                {forecastSheet === "suggestions" && (
+                  <dl className="mt-3 grid grid-cols-3 gap-2 text-center">
+                    <div className="rounded-md bg-slate-50 p-2">
+                      <dt className="text-[11px] leading-4 text-slate-500">Dùng trung bình/ngày</dt>
+                      <dd className="mt-1 text-sm font-bold text-slate-800">
+                        {dailyUse === null ? "Chưa đủ dữ liệu" : dailyUse.toLocaleString("vi-VN", { maximumFractionDigits: 2 }) + " " + (item.unitLabel || "lần")}
+                      </dd>
+                    </div>
+                    <div className="rounded-md bg-slate-50 p-2">
+                      <dt className="text-[11px] leading-4 text-slate-500">Tồn đủ dùng</dt>
+                      <dd className="mt-1 text-sm font-bold text-slate-800">
+                        {daysLeft === null ? "Chưa đủ dữ liệu" : daysLeft.toLocaleString("vi-VN", { maximumFractionDigits: 1 }) + " ngày"}
+                      </dd>
+                    </div>
+                    <div className="rounded-md bg-emerald-50 p-2">
+                      <dt className="text-[11px] leading-4 text-emerald-700">Đề xuất nhập</dt>
+                      <dd className={"mt-1 text-sm font-bold " + (suggested ? "text-rose-700" : "text-emerald-700")}>
+                        {suggested === null ? "Chưa đủ dữ liệu" : suggested.toLocaleString("vi-VN") + " " + (item.unitLabel || "lần")}
+                      </dd>
+                    </div>
+                  </dl>
+                )}
+              </article>
+            ))}
+          </div>
+
+          {forecastSheet === "suggestions" && (
+            <button
+              type="button"
+              onClick={exportForecast}
+              className="mt-4 flex min-h-12 w-full items-center justify-center gap-2 rounded-lg bg-emerald-700 px-4 text-sm font-semibold text-white"
+            >
+              <Icon icon="zi-download" />
+              Xuất đề xuất ra Excel
+            </button>
+          )}
+        </Box>
+      </Sheet>
 
       <Sheet
         visible={printSheetOpen}
