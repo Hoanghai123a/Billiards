@@ -203,6 +203,7 @@ export interface TableCanvasPosition {
 export interface TableOpenBillSummary {
   id: string;
   table: string;
+  tableName?: string;
   customer: string;
   status: 'open' | 'wallet_pending';
 }

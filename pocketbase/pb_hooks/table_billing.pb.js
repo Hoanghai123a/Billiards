@@ -807,6 +807,7 @@ routerAdd("GET", "/api/table-billing/map", (c) => {
     activeBills: visibleBills.map((bill) => ({
       id: bill.id,
       table: bill.get("table"),
+      tableName: String(bill.get("table_name") || ""),
       customer: bill.get("customer"),
       status: bill.get("status"),
     })),
@@ -2164,7 +2165,7 @@ routerAdd("POST", "/api/table-billing/action", (c) => {
     return {
       id: bill.id,
       table: bill.get("table"),
-      tableName: displayTableName(app, bill.get("table")),
+      tableName: String(bill.get("table_name") || displayTableName(app, bill.get("table"))),
       customer: bill.get("customer"),
       status,
       sessionId: billSessionId(bill),
@@ -3092,27 +3093,9 @@ routerAdd("POST", "/api/table-billing/action", (c) => {
         target.getString("billing_paused_at")
       )
         throw new BadRequestError("Hãy tiếp tục tính tiền trước khi gộp bill");
-      const sourceCustomer = String(source.get("customer") || "");
-      const targetCustomer = String(target.get("customer") || "");
-      if (sourceCustomer && targetCustomer && sourceCustomer !== targetCustomer)
-        throw new BadRequestError(
-          "Hai bill đang thuộc hai tài khoản khách khác nhau",
-        );
-      const targetCustomerId = targetCustomer || sourceCustomer;
       const sourceTableName = displayTableName(txApp, source.get("table"));
       const targetTableName = displayTableName(txApp, target.get("table"));
       const sourceItems = billItems(txApp, source.id);
-      const targetItems = billItems(txApp, target.id);
-      if (
-        sourceItems.filter((item) => item.get("billing_unit") === "hour")
-          .length +
-          targetItems.filter((item) => item.get("billing_unit") === "hour")
-            .length >
-        1
-      )
-        throw new BadRequestError(
-          "Mỗi bàn chỉ được có một mặt hàng tính theo thời gian",
-        );
       const mergedAt = Date.now();
       const mergedAtText = new Date(mergedAt).toISOString();
       for (const item of sourceItems) {
@@ -3129,20 +3112,15 @@ routerAdd("POST", "/api/table-billing/action", (c) => {
         item.set("line_total", calculated.amount);
         txApp.save(item);
       }
-      if (!targetCustomer && targetCustomerId)
-        target.set("customer", targetCustomerId);
-      moveItems(txApp, sourceItems, source, target);
-      target.set("total_amount", currentTotal(txApp, target));
-      txApp.save(target);
       const sourceTable = findStoreTable(
         txApp,
         String(source.get("table") || ""),
       );
-      source.set("status", "cancelled");
-      source.set("total_amount", 0);
-      source.set("payment_error", "");
+      source.set("table", target.get("table"));
+      source.set("table_name", sourceTableName);
+      source.set("total_amount", currentTotal(txApp, source));
       txApp.save(source);
-      if (sourceTable.id !== target.get("table")) {
+      if (sourceTable.id !== target.get("table") && shouldReleaseTable(txApp, sourceTable.id)) {
         sourceTable.set("status", "available");
         txApp.save(sourceTable);
       }
@@ -3152,7 +3130,7 @@ routerAdd("POST", "/api/table-billing/action", (c) => {
         tableName: sourceTableName,
         category: "action",
         eventType: "bill_merged_into",
-        title: "Bill được gộp vào " + targetTableName,
+        title: "Bill được chuyển riêng sang " + targetTableName,
         actor: auth,
         details: { targetBillId: target.id, targetTableName },
       });
@@ -3162,11 +3140,11 @@ routerAdd("POST", "/api/table-billing/action", (c) => {
         tableName: targetTableName,
         category: "action",
         eventType: "bill_merged_from",
-        title: "Nhận bill từ " + sourceTableName,
+        title: "Nhận bill riêng từ " + sourceTableName,
         actor: auth,
         details: { sourceBillId: source.id, sourceTableName },
       });
-      targetId = target.id;
+      targetId = source.id;
     });
     return c.json(200, {
       ok: true,

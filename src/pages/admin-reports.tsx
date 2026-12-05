@@ -133,8 +133,8 @@ export default function AdminReportsPage() {
     const day = today();
     const shift = shifts[shiftIndex] || shifts[0];
     const overnight = shift.end <= shift.start;
-    setFrom(`${overnight ? dateOffset(day, -1) : day}T${shift.start}`);
-    setTo(`${overnight ? day : day}T${shift.end}`);
+    setFrom(`${day}T${shift.start}`);
+    setTo(`${overnight ? dateOffset(day, 1) : day}T${shift.end}`);
   };
 
   const saveShiftSettings = async () => {
