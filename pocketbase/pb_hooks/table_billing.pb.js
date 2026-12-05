@@ -502,7 +502,7 @@ routerAdd("PATCH", "/api/admin/table-billing/report-settings", (c) => {
     const name = String(shift && shift.name || "").trim().slice(0, 40)
     const start = String(shift && shift.start || "")
     const end = String(shift && shift.end || "")
-    if (!name || !/^([01]\\d|2[0-3]):[0-5]\\d$/.test(start) || !/^([01]\\d|2[0-3]):[0-5]\\d$/.test(end) || start === end) throw new BadRequestError("Giờ bắt đầu và kết thúc ca không hợp lệ")
+    if (!name || !/^([01]\d|2[0-3]):[0-5]\d$/.test(start) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(end) || start === end) throw new BadRequestError("Giờ bắt đầu và kết thúc ca không hợp lệ")
     return { name, start, end }
   })
   if (cleanShifts.some((shift, index) => cleanShifts.some((other, otherIndex) => index !== otherIndex && shift.name.toLowerCase() === other.name.toLowerCase()))) throw new BadRequestError("Tên ca không được trùng")
@@ -4010,7 +4010,7 @@ routerAdd("POST", "/api/table-billing/action", (c) => {
       bill.set("payment_error", "");
       bill.set("status", "paid");
       txApp.save(bill);
-      markBillNotificationsRead(txApp, store, auth.id, bill.id);
+      markBillNotificationsRead(txApp, store, "", bill.id);
       if (shouldReleaseTable(txApp, table.id)) {
         table.set("status", "available");
         txApp.save(table);
@@ -4240,7 +4240,7 @@ routerAdd("POST", "/api/table-billing/action", (c) => {
       bill.set("payment_error", "");
       bill.set("status", "paid");
       txApp.save(bill);
-      markBillNotificationsRead(txApp, store, auth.id, bill.id);
+      markBillNotificationsRead(txApp, store, "", bill.id);
       if (shouldReleaseTable(txApp, table.id)) {
         table.set("status", "available");
         txApp.save(table);
