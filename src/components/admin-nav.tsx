@@ -9,6 +9,7 @@ const links = [
   { path: "/admin/staff", label: "Nhân viên" },
   { path: "/admin/attendance", label: "Chấm công" },
   { path: "/admin/audit-logs", label: "Lịch sử thao tác" },
+  { path: "/admin/news", label: "Kiểm duyệt bảng tin" },
   { path: "/admin/settings", label: "Cài đặt" },
 ];
 

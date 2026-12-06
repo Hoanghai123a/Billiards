@@ -31,6 +31,7 @@ const AdminDashboardPage = lazy(() => import("@/pages/admin-dashboard"));
 const AdminInventoryPage = lazy(() => import("@/pages/admin-inventory"));
 const AdminInventorySettingsPage = lazy(() => import("@/pages/admin-inventory-settings"));
 const AdminSettingsPage = lazy(() => import("@/pages/admin-settings"));
+const AdminNewsPage = lazy(() => import("@/pages/admin-news"));
 const StaffQueuePage = lazy(() => import("@/pages/staff-queue"));
 const PublicBillPage = lazy(() => import("@/pages/public-bill"));
 
@@ -117,6 +118,7 @@ function AppRoutes() {
         <Route path="/admin/inventory" element={<ProtectedRoute><AdminInventoryPage /></ProtectedRoute>} />
         <Route path="/admin/inventory/settings" element={<ProtectedRoute><AdminInventorySettingsPage /></ProtectedRoute>} />
         <Route path="/admin/settings" element={<ProtectedRoute><AdminSettingsPage /></ProtectedRoute>} />
+        <Route path="/admin/news" element={<ProtectedRoute><AdminNewsPage /></ProtectedRoute>} />
         <Route path="/admin/wallets" element={<ProtectedRoute><AdminWalletsPage /></ProtectedRoute>} />
         <Route path="/admin/wallet-topups" element={<ProtectedRoute><AdminWalletTopupsPage /></ProtectedRoute>} />
         <Route path="/admin/wallet-spin" element={<ProtectedRoute><AdminWalletSpinPage /></ProtectedRoute>} />
