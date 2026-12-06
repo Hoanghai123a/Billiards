@@ -3968,8 +3968,14 @@ routerAdd("POST", "/api/table-billing/action", (c) => {
     let paymentDiscountAmount = 0;
     let grossAmount = 0;
     let amountBeforePaymentDiscount = 0;
+    let alreadyPaid = false;
     $app.runInTransaction((txApp) => {
       const bill = findStoreBill(txApp, String(input.billId || ""));
+      if (bill.get("status") === "paid") {
+        alreadyPaid = true;
+        billId = bill.id;
+        return;
+      }
       if (
         !["open", "wallet_pending", "stopped"].includes(
           String(bill.get("status")),
@@ -4044,6 +4050,7 @@ routerAdd("POST", "/api/table-billing/action", (c) => {
     });
     return c.json(200, {
       ok: true,
+      alreadyPaid,
       bill: detail($app, $app.findRecordById("table_bills", billId)),
       grossAmount,
       discountAmount,

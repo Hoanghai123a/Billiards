@@ -240,6 +240,18 @@ test('public table link shows the latest paid bill and an empty bill slot when n
   assert.equal(result.body.tableName, 'Bàn 1');
 });
 
+test('manual payment is idempotent when a shared bill was already paid', () => {
+  const state = fixture('staff', {
+    bill: { status: 'paid', payment_method: 'wallet', total_amount: 20000 },
+    historyEvents: [{ id: 'wallet-payment', payment_method: 'wallet' }],
+  });
+  const result = state.act('pay_manual', { paymentMethod: 'cash', cashReceived: 20000 });
+  assert.equal(result.status, 200);
+  assert.equal(result.body.alreadyPaid, true);
+  assert.equal(result.body.bill.paymentMethod, 'wallet');
+  assert.equal(events(state).length, 1);
+});
+
 test('closed hourly bills calculate through the bill stop time', () => {
   const state = fixture('staff', {
     bill: { status: 'paid', stopped_at: '2026-11-16T00:10:00.000Z', paid_at: '2026-11-16T00:11:00.000Z' },
