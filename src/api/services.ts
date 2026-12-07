@@ -84,11 +84,11 @@ export const staffAttendanceService = {
 };
 
 export const auditLogService = {
-  async list(input: { from: string; to: string; actor?: string; action?: string; page?: number; perPage?: number }) {
+  async list(input: { from: string; to: string; actor?: string; actions?: string[] }) {
     const filters = [`created >= "${input.from.replace(/"/g, "")}"`, `created <= "${input.to.replace(/"/g, "")}"`];
     if (input.actor) filters.push(`actor = "${input.actor.replace(/"/g, "")}"`);
-    if (input.action) filters.push(`action = "${input.action.replace(/"/g, "")}"`);
-    return pb.collection("audit_logs").getList<AuditLog>(input.page || 1, input.perPage || 50, { filter: filters.join(" && "), sort: "-created", expand: "actor" });
+    if (input.actions?.length) filters.push(`(${input.actions.map((action) => `action = "${action.replace(/"/g, "")}"`).join(" || ")})`);
+    return pb.collection("audit_logs").getFullList<AuditLog>({ filter: filters.join(" && "), sort: "-created", expand: "actor" });
   },
 };
 
