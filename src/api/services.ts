@@ -444,11 +444,11 @@ export const tableBillingService = {
   async requestTransfer(billId: string) {
     return pb.send<{ ok: boolean; alreadyRequested: boolean; bill: TableBill }>('/api/table-billing/action', { method: 'POST', body: { action: 'request_transfer', billId } });
   },
-  async payManual(billId: string, paymentMethod: 'cash' | 'transfer', cashReceived?: number, paymentDiscountPercent?: number, paymentDiscountNote = '') {
-    return pb.send<{ ok: boolean; bill: TableBill; change?: number; discountAmount?: number; paymentDiscountPercent?: number; paymentDiscountAmount?: number }>('/api/table-billing/action', { method: 'POST', body: { action: 'pay_manual', billId, paymentMethod, ...(paymentDiscountPercent === undefined ? {} : { paymentDiscountPercent }), ...(paymentDiscountNote ? { paymentDiscountNote } : {}), ...(cashReceived === undefined ? {} : { cashReceived }) } });
+  async payManual(billId: string, paymentMethod: 'cash' | 'transfer', cashReceived?: number, paymentDiscount?: { type: 'percent' | 'amount'; value: number }, paymentDiscountNote = '') {
+    return pb.send<{ ok: boolean; bill: TableBill; change?: number; discountAmount?: number; paymentDiscountType?: 'percent' | 'amount'; paymentDiscountValue?: number; paymentDiscountPercent?: number; paymentDiscountAmount?: number }>('/api/table-billing/action', { method: 'POST', body: { action: 'pay_manual', billId, paymentMethod, ...(paymentDiscount ? { paymentDiscountType: paymentDiscount.type, paymentDiscountValue: paymentDiscount.value } : {}), ...(paymentDiscountNote ? { paymentDiscountNote } : {}), ...(cashReceived === undefined ? {} : { cashReceived }) } });
   },
-  async approveWallet(billId: string, paymentDiscountPercent = 0, paymentDiscountNote = '') {
-    return pb.send<{ ok: boolean; alreadyPaid: boolean; promoUsed?: number; mainUsed?: number; error?: string; bill: TableBill; discountAmount?: number; paymentDiscountPercent?: number; paymentDiscountAmount?: number }>('/api/table-billing/action', { method: 'POST', body: { action: 'approve_wallet', billId, paymentDiscountPercent, ...(paymentDiscountNote ? { paymentDiscountNote } : {}) } });
+  async approveWallet(billId: string, paymentDiscount?: { type: 'percent' | 'amount'; value: number }, paymentDiscountNote = '') {
+    return pb.send<{ ok: boolean; alreadyPaid: boolean; promoUsed?: number; mainUsed?: number; error?: string; bill: TableBill; discountAmount?: number; paymentDiscountType?: 'percent' | 'amount'; paymentDiscountValue?: number; paymentDiscountPercent?: number; paymentDiscountAmount?: number }>('/api/table-billing/action', { method: 'POST', body: { action: 'approve_wallet', billId, ...(paymentDiscount ? { paymentDiscountType: paymentDiscount.type, paymentDiscountValue: paymentDiscount.value } : {}), ...(paymentDiscountNote ? { paymentDiscountNote } : {}) } });
   },
   async recordPrint(billId: string) {
     return pb.send<{ ok: boolean; bill: TableBill; reprinted: boolean }>('/api/table-billing/action', { method: 'POST', body: { action: 'print', billId } });

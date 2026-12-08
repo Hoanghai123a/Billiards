@@ -70,6 +70,7 @@ export default function PlayingPage() {
   const [promotionsLoading, setPromotionsLoading] = useState(false);
   const [cashReceivedInput, setCashReceivedInput] = useState("");
   const [paymentDiscountEnabled, setPaymentDiscountEnabled] = useState(false);
+  const [paymentDiscountType, setPaymentDiscountType] = useState<"percent" | "amount">("percent");
   const [paymentDiscountInput, setPaymentDiscountInput] = useState("0");
   const [paymentDiscountNoteInput, setPaymentDiscountNoteInput] = useState("");
   const [paymentSettings, setPaymentSettings] = useState<BillPaymentSettings | null>(null);
@@ -217,10 +218,10 @@ export default function PlayingPage() {
   const hasHourlyCartItem = cartItems.some((item) => item.billingUnit === "hour");
   const isWalletPending = bill?.status === "wallet_pending" || Boolean(isStopped && bill?.paymentRequested);
   const payableAmount = bill?.totalAmount || 0;
-  const paymentDiscountPercentValue = Number(paymentDiscountInput);
-  const paymentDiscountValid = !paymentDiscountEnabled || (paymentDiscountInput !== "" && Number.isSafeInteger(paymentDiscountPercentValue) && paymentDiscountPercentValue >= 0 && paymentDiscountPercentValue <= 100);
-  const appliedPaymentDiscountPercent = isAdmin && paymentDiscountEnabled && paymentDiscountValid ? paymentDiscountPercentValue : 0;
-  const paymentDiscountAmount = bill && appliedPaymentDiscountPercent > 0 ? Math.round(payableAmount * appliedPaymentDiscountPercent / 100) : 0;
+  const paymentDiscountValue = Number(paymentDiscountInput);
+  const paymentDiscountValid = !paymentDiscountEnabled || (paymentDiscountInput !== "" && Number.isSafeInteger(paymentDiscountValue) && paymentDiscountValue >= 0 && (paymentDiscountType === "percent" ? paymentDiscountValue <= 100 : paymentDiscountValue <= payableAmount));
+  const appliedPaymentDiscount = isAdmin && paymentDiscountEnabled && paymentDiscountValid ? { type: paymentDiscountType, value: paymentDiscountValue } : undefined;
+  const paymentDiscountAmount = bill && appliedPaymentDiscount ? appliedPaymentDiscount.type === "percent" ? Math.round(payableAmount * appliedPaymentDiscount.value / 100) : Math.min(payableAmount, appliedPaymentDiscount.value) : 0;
   const paymentDueAmount = roundBillQrAmount(Math.max(0, payableAmount - paymentDiscountAmount));
   const cashReceivedValue = cashReceivedInput === "" ? paymentDueAmount : Number(cashReceivedInput);
   const cashReceivedValid = cashReceivedInput === "" || Number.isSafeInteger(cashReceivedValue);
@@ -232,6 +233,7 @@ export default function PlayingPage() {
     if (!bill || !canStartPayment) return;
     setCashReceivedInput("");
     setPaymentDiscountEnabled(false);
+    setPaymentDiscountType("percent");
     setPaymentDiscountInput("0");
     setPaymentDiscountNoteInput("");
     setPaymentSheetOpen(true);
@@ -271,6 +273,7 @@ export default function PlayingPage() {
     setPaymentMode("cash");
     setCashReceivedInput("");
     setPaymentDiscountEnabled(false);
+    setPaymentDiscountType("percent");
     setPaymentDiscountInput("0");
     setPaymentDiscountNoteInput("");
     setPaymentSheetOpen(true);
@@ -281,6 +284,7 @@ export default function PlayingPage() {
     setPaymentMode(mode);
     setCashReceivedInput("");
     setPaymentDiscountEnabled(false);
+    setPaymentDiscountType("percent");
     setPaymentDiscountInput("0");
     setPaymentDiscountNoteInput("");
     setPaymentSheetOpen(true);
@@ -590,16 +594,17 @@ export default function PlayingPage() {
     if (!bill || busy || !canOperateBill || !paymentDiscountValid || (method === "cash" && (!cashCanConfirm || cashReceived === undefined))) return;
     setBusy(true);
     try {
-      const result = await tableBillingService.payManual(bill.id, method, method === "cash" ? cashReceived : undefined, isAdmin ? appliedPaymentDiscountPercent : undefined, isAdmin && paymentDiscountEnabled ? paymentDiscountNoteInput.trim() : "");
+      const result = await tableBillingService.payManual(bill.id, method, method === "cash" ? cashReceived : undefined, appliedPaymentDiscount, isAdmin && paymentDiscountEnabled ? paymentDiscountNoteInput.trim() : "");
       const paidBill = { ...result.bill, tableName: bill.tableName };
       setBill(paidBill);
       setPaymentSuccess(paidBill);
       setPaymentSheetOpen(false);
       setCashReceivedInput("");
       setPaymentDiscountEnabled(false);
+      setPaymentDiscountType("percent");
       setPaymentDiscountInput("0");
       setPaymentDiscountNoteInput("");
-      const discountNotice = result.paymentDiscountPercent ? ` · Chiết khấu ${result.paymentDiscountPercent}% (-${money(result.paymentDiscountAmount || 0)})` : "";
+      const discountNotice = result.paymentDiscountAmount ? ` · Chiết khấu ${result.paymentDiscountType === "amount" ? money(result.paymentDiscountValue || 0) : `${result.paymentDiscountPercent || 0}%`} (-${money(result.paymentDiscountAmount)})` : "";
       openSnackbar({ text: `${method === "cash" ? `Đã ghi nhận thanh toán tiền mặt · Tiền thối ${money(result.change || 0)}` : "Đã ghi nhận chuyển khoản"}${discountNotice}`, type: "success" });
     } catch (error) {
       openSnackbar({ text: errorMessage(error), type: "error" });
@@ -613,7 +618,7 @@ export default function PlayingPage() {
     if (!bill || busy || !canOperateBill || !paymentDiscountValid) return;
     setBusy(true);
     try {
-      const result = await tableBillingService.approveWallet(bill.id, appliedPaymentDiscountPercent, paymentDiscountEnabled ? paymentDiscountNoteInput.trim() : "");
+      const result = await tableBillingService.approveWallet(bill.id, appliedPaymentDiscount, paymentDiscountEnabled ? paymentDiscountNoteInput.trim() : "");
       const paidBill = { ...result.bill, tableName: bill.tableName };
       setBill(paidBill);
       if (!result.ok) openSnackbar({ text: result.error || "Thanh toán ví thất bại", type: "error" });
@@ -622,9 +627,10 @@ export default function PlayingPage() {
         setPaymentSuccess(paidBill);
         setPaymentSheetOpen(false);
         setPaymentDiscountEnabled(false);
+        setPaymentDiscountType("percent");
         setPaymentDiscountInput("0");
         setPaymentDiscountNoteInput("");
-        const discountNotice = result.paymentDiscountPercent ? ` · Chiết khấu ${result.paymentDiscountPercent}% (-${money(result.paymentDiscountAmount || 0)})` : "";
+        const discountNotice = result.paymentDiscountAmount ? ` · Chiết khấu ${result.paymentDiscountType === "amount" ? money(result.paymentDiscountValue || 0) : `${result.paymentDiscountPercent || 0}%`} (-${money(result.paymentDiscountAmount)})` : "";
         openSnackbar({ text: `${result.alreadyPaid ? "Hóa đơn đã được thanh toán" : "Đã duyệt thanh toán ví"}${discountNotice}`, type: "success" });
       }
     } catch (error) {
@@ -803,13 +809,14 @@ export default function PlayingPage() {
           {isAdmin && <section className="space-y-2 rounded-lg border border-slate-200 p-3">
             <label className="flex min-h-10 items-center gap-3 text-sm font-medium text-slate-700"><input type="checkbox" checked={paymentDiscountEnabled} onChange={(event) => setPaymentDiscountEnabled(event.target.checked)} className="h-5 w-5 accent-emerald-700" />Áp dụng chiết khấu</label>
             {paymentDiscountEnabled && <>
-              <label htmlFor="payment-discount" className="block text-sm font-medium text-slate-700">Chiết khấu (%)<input id="payment-discount" type="number" min="0" max="100" step="1" inputMode="numeric" value={paymentDiscountInput} onChange={(event) => setPaymentDiscountInput(event.target.value)} className="mt-1 min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 text-right text-base font-semibold" /></label>
-              <div className="grid grid-cols-5 gap-2">{[0, 5, 10, 15, 20].map((percent) => <button key={percent} type="button" aria-pressed={paymentDiscountInput === String(percent)} onClick={() => setPaymentDiscountInput(String(percent))} className={`min-h-10 rounded-md border px-2 text-sm font-semibold ${paymentDiscountInput === String(percent) ? "border-emerald-700 bg-emerald-700 text-white" : "border-slate-300 bg-white text-slate-700"}`}>{percent}%</button>)}</div>
+              <div className="grid grid-cols-2 rounded-lg border border-slate-200 bg-slate-50 p-1"><button type="button" aria-pressed={paymentDiscountType === "percent"} onClick={() => { setPaymentDiscountType("percent"); setPaymentDiscountInput("0"); }} className={`min-h-10 rounded-md px-2 text-sm font-semibold ${paymentDiscountType === "percent" ? "bg-emerald-700 text-white" : "text-slate-600"}`}>Phần trăm</button><button type="button" aria-pressed={paymentDiscountType === "amount"} onClick={() => { setPaymentDiscountType("amount"); setPaymentDiscountInput("0"); }} className={`min-h-10 rounded-md px-2 text-sm font-semibold ${paymentDiscountType === "amount" ? "bg-emerald-700 text-white" : "text-slate-600"}`}>Số tiền</button></div>
+              <label htmlFor="payment-discount" className="block text-sm font-medium text-slate-700">Chiết khấu ({paymentDiscountType === "percent" ? "%" : "đ"})<input id="payment-discount" type="text" inputMode="numeric" value={paymentDiscountType === "amount" ? formatMoneyInput(paymentDiscountInput) : paymentDiscountInput} onChange={(event) => paymentDiscountType === "amount" ? handleMoneyInput(event, setPaymentDiscountInput) : setPaymentDiscountInput(event.target.value)} className="mt-1 min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 text-right text-base font-semibold" /></label>
+              <div className="grid grid-cols-5 gap-2">{(paymentDiscountType === "percent" ? [0, 5, 10, 15, 20] : [0, 5000, 10000, 20000, 50000]).map((value) => <button key={value} type="button" aria-pressed={paymentDiscountInput === String(value)} onClick={() => setPaymentDiscountInput(String(value))} className={`min-h-10 rounded-md border px-2 text-sm font-semibold ${paymentDiscountInput === String(value) ? "border-emerald-700 bg-emerald-700 text-white" : "border-slate-300 bg-white text-slate-700"}`}>{paymentDiscountType === "percent" ? `${value}%` : money(value)}</button>)}</div>
               <label htmlFor="payment-discount-note" className="block text-sm font-medium text-slate-700">Ghi chú chiết khấu (không bắt buộc)<input id="payment-discount-note" type="text" maxLength={200} value={paymentDiscountNoteInput} onChange={(event) => setPaymentDiscountNoteInput(event.target.value)} placeholder="Ví dụ: khách quen" className="mt-1 min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 text-base" /></label>
-              {!paymentDiscountValid && <Text size="xSmall" className="text-rose-700">Nhập số nguyên từ 0 đến 100.</Text>}
+              {!paymentDiscountValid && <Text size="xSmall" className="text-rose-700">{paymentDiscountType === "percent" ? "Nhập số nguyên từ 0 đến 100%." : `Nhập số tiền từ 0 đến ${money(payableAmount)}.`}</Text>}
             </>}
           </section>}
-          <div className="space-y-2 rounded-lg border border-emerald-200 bg-emerald-50 p-3"><div className="flex items-center justify-between text-sm"><span className="text-slate-600">Tổng tiền trước giảm</span><span className="text-slate-700">{money(bill.grossAmount)}</span></div><div className="flex items-center justify-between text-sm"><span className="text-slate-600">Khuyến mại</span><span className="font-semibold text-emerald-800">-{money(bill.discountAmount)}</span></div>{bill.promotion && <div className="space-y-1 border-t border-emerald-200 pt-2"><div className="text-sm font-semibold text-emerald-900">{bill.promotion.name}</div><Text size="xSmall" className="text-emerald-800">Điều kiện đã đạt: {promotionConditions(bill.promotion)}</Text></div>}<div className="flex items-center justify-between border-t border-emerald-200 pt-2 text-sm"><span className="text-slate-600">Tạm tính sau khuyến mại</span><span className="text-slate-700">{money(bill.totalAmount)}</span></div>{isAdmin && paymentDiscountEnabled && <div className="flex items-center justify-between text-sm"><span className="text-slate-600">Chiết khấu thanh toán ({paymentDiscountValid ? appliedPaymentDiscountPercent : 0}%)</span><span className="font-semibold text-emerald-800">-{money(paymentDiscountAmount)}</span></div>}<div className="flex items-center justify-between border-t border-emerald-200 pt-2 text-sm font-semibold"><span className="text-slate-800">Cần trả</span><span className="text-rose-700">{money(paymentDueAmount)}</span></div></div>
+          <div className="space-y-2 rounded-lg border border-emerald-200 bg-emerald-50 p-3"><div className="flex items-center justify-between text-sm"><span className="text-slate-600">Tổng tiền trước giảm</span><span className="text-slate-700">{money(bill.grossAmount)}</span></div><div className="flex items-center justify-between text-sm"><span className="text-slate-600">Khuyến mại</span><span className="font-semibold text-emerald-800">-{money(bill.discountAmount)}</span></div>{bill.promotion && <div className="space-y-1 border-t border-emerald-200 pt-2"><div className="text-sm font-semibold text-emerald-900">{bill.promotion.name}</div><Text size="xSmall" className="text-emerald-800">Điều kiện đã đạt: {promotionConditions(bill.promotion)}</Text></div>}<div className="flex items-center justify-between border-t border-emerald-200 pt-2 text-sm"><span className="text-slate-600">Tạm tính sau khuyến mại</span><span className="text-slate-700">{money(bill.totalAmount)}</span></div>{isAdmin && paymentDiscountEnabled && <div className="flex items-center justify-between text-sm"><span className="text-slate-600">Chiết khấu thanh toán ({paymentDiscountValid ? (paymentDiscountType === "percent" ? `${paymentDiscountValue}%` : money(paymentDiscountValue)) : "0"})</span><span className="font-semibold text-emerald-800">-{money(paymentDiscountAmount)}</span></div>}<div className="flex items-center justify-between border-t border-emerald-200 pt-2 text-sm font-semibold"><span className="text-slate-800">Cần trả</span><span className="text-rose-700">{money(paymentDueAmount)}</span></div></div>
           {isWalletPending && paymentMode !== "cash" ? <div className="flex items-center justify-between text-sm"><span className="text-slate-600">Khách cần trả</span><span className="font-semibold text-slate-900">{money(paymentDueAmount)}</span></div> : paymentMode === "qr" ? paymentSettingsLoading ? <div className="flex justify-center py-6"><Spinner /></div> : paymentSettingsError ? <div role="alert" className="rounded-lg border border-rose-300 bg-rose-50 p-3 text-sm text-rose-900">Không thể tải tài khoản nhận QR: {paymentSettingsError}</div> : qrReady ? <div className="space-y-3 text-center"><img src={qrUrl} alt="Mã QR thanh toán cho bill bàn" className="mx-auto aspect-square w-52 max-w-full rounded-lg border border-slate-200 bg-white object-contain" /><Text size="small" className="font-semibold text-slate-900">{paymentSettings.accountName}</Text><Text size="xSmall" className="text-slate-600">{paymentSettings.bankId} · {paymentSettings.accountNumber}</Text><Text size="small" className="font-semibold text-rose-700">{money(isAdmin ? paymentDueAmount : payableAmount)}</Text><Text size="xSmall" className="text-slate-500">Nội dung: Bill {bill.tableName} {bill.id}</Text>{!isAdmin && <Text size="xSmall" className="text-slate-500">Yêu cầu sẽ được gửi tới admin để kiểm tra và xác nhận.</Text>}</div> : <div className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">Chưa cấu hình tài khoản nhận QR. Admin hãy nhập thông tin trong mục Tài khoản.</div> : paymentMode === "wallet" ? <div className="space-y-3"><Text size="small" className="text-slate-600">Số tiền sẽ được trừ từ ví của bạn khi admin duyệt yêu cầu.</Text>{isAdmin && bill.customer && <Text size="small" className="text-slate-600">Bill đang gắn với tài khoản khách; yêu cầu mới vẫn dùng ví của người gửi.</Text>}</div> : <div className="space-y-4">
             <div className="flex items-center justify-between"><Text size="small" className="text-slate-600">Khách cần trả</Text><Text size="small" className="font-semibold text-slate-900">{money(isAdmin ? paymentDueAmount : bill.totalAmount)}</Text></div>
             {canOperateBill ? <>

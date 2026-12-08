@@ -337,6 +337,7 @@ routerAdd("GET", "/api/table-billing/report", (c) => {
         category: productCategories[String(item.get("product") || "")] || "Khác",
         unitLabel: String(item.get("unit_label") || "lần"),
         quantity: Number(item.get("quantity")) || 0,
+        purchasePrice: Number(item.get("purchase_price")) || 0,
         amount: Math.max(0, Math.round(Number(item.get("line_total")) || 0)),
       }));
     const matchingItems = paidItems.filter((item) =>
@@ -415,12 +416,14 @@ routerAdd("GET", "/api/table-billing/report", (c) => {
         unitLabel: item.unitLabel,
         quantity: 0,
         revenue: 0,
+        cost: 0,
         billCount: 0,
         bills: {},
         history: [],
       };
       product.quantity += item.quantity;
       product.revenue += item.amount;
+      product.cost += Math.round(item.quantity * item.purchasePrice);
       if (!product.bills[billId]) {
         product.billCount += 1;
         product.bills[billId] = true;
@@ -458,6 +461,8 @@ routerAdd("GET", "/api/table-billing/report", (c) => {
         unitLabel: product.unitLabel,
         quantity: product.quantity,
         revenue: product.revenue,
+        cost: product.cost,
+        profit: product.revenue - product.cost,
         billCount: product.billCount,
         history: product.history,
       }))
@@ -949,7 +954,17 @@ routerAdd("POST", "/api/table-billing/action", (c) => {
       audit.set("action", action);
       audit.set("collection", "table_billing");
       audit.set("record_id", String(input.billId || input.itemId || input.tableId || ""));
-      audit.set("details", JSON.stringify({ action, billId: input.billId || "", itemId: input.itemId || "", tableId: input.tableId || "" }).slice(0, 5000));
+      audit.set("details", JSON.stringify({
+        action,
+        billId: input.billId || "",
+        itemId: input.itemId || "",
+        tableId: input.tableId || "",
+        ...(Object.prototype.hasOwnProperty.call(input, "paymentDiscountType") || Object.prototype.hasOwnProperty.call(input, "paymentDiscountValue") || Object.prototype.hasOwnProperty.call(input, "paymentDiscountPercent") ? {
+          paymentDiscountType: input.paymentDiscountType || "percent",
+          paymentDiscountValue: input.paymentDiscountValue ?? input.paymentDiscountPercent ?? 0,
+          ...(input.paymentDiscountNote ? { paymentDiscountNote: String(input.paymentDiscountNote).trim() } : {}),
+        } : {}),
+      }).slice(0, 5000));
       $app.save(audit);
     } catch (error) { console.error("Failed to audit bill action:", error); }
   }
@@ -1139,10 +1154,7 @@ routerAdd("POST", "/api/table-billing/action", (c) => {
       app.save(movement);
     }
   };
-  const hasPaymentDiscount = Object.prototype.hasOwnProperty.call(
-    input,
-    "paymentDiscountPercent",
-  );
+  const hasPaymentDiscount = Object.prototype.hasOwnProperty.call(input, "paymentDiscountPercent") || Object.prototype.hasOwnProperty.call(input, "paymentDiscountType") || Object.prototype.hasOwnProperty.call(input, "paymentDiscountValue");
   const hasPaymentDiscountNote = Object.prototype.hasOwnProperty.call(
     input,
     "paymentDiscountNote",
@@ -1157,7 +1169,7 @@ routerAdd("POST", "/api/table-billing/action", (c) => {
   )
     throw new BadRequestError("Chiết khấu chỉ áp dụng khi xác nhận thanh toán");
   const requestedPaymentDiscount = hasPaymentDiscount
-    ? Number(input.paymentDiscountPercent)
+    ? Number(Object.prototype.hasOwnProperty.call(input, "paymentDiscountValue") ? input.paymentDiscountValue : input.paymentDiscountPercent)
     : 0;
   const requestedPaymentDiscountNote = hasPaymentDiscountNote
     ? String(input.paymentDiscountNote || "").trim()
@@ -1169,14 +1181,13 @@ routerAdd("POST", "/api/table-billing/action", (c) => {
     throw new ForbiddenError(
       "Chỉ admin mới được áp dụng chiết khấu thanh toán",
     );
-  const paymentDiscountPercent = () => {
-    if (!hasPaymentDiscount) return 0;
-    const value = input.paymentDiscountPercent;
-    if (!Number.isSafeInteger(value) || value < 0 || value > 100)
-      throw new BadRequestError(
-        "Chiết khấu thanh toán phải là số nguyên từ 0 đến 100%",
-      );
-    return value;
+  const paymentDiscount = () => {
+    if (!hasPaymentDiscount) return { type: "percent", value: 0 };
+    const type = Object.prototype.hasOwnProperty.call(input, "paymentDiscountType") ? String(input.paymentDiscountType) : "percent";
+    const value = Object.prototype.hasOwnProperty.call(input, "paymentDiscountValue") ? Number(input.paymentDiscountValue) : Number(input.paymentDiscountPercent);
+    if (!["percent", "amount"].includes(type) || !Number.isSafeInteger(value) || value < 0 || (type === "percent" && value > 100))
+      throw new BadRequestError("Chiết khấu thanh toán không hợp lệ");
+    return { type, value };
   };
   const paymentDiscountNote = () => {
     if (!hasPaymentDiscountNote) return "";
@@ -3951,7 +3962,7 @@ routerAdd("POST", "/api/table-billing/action", (c) => {
 
   if (action === "pay_manual") {
     requireBillOperator();
-    const discountPercent = paymentDiscountPercent();
+    const discount = paymentDiscount();
     const discountNote = paymentDiscountNote();
     const paymentMethod = String(input.paymentMethod || "");
     if (!["cash", "transfer"].includes(paymentMethod))
@@ -3996,9 +4007,7 @@ routerAdd("POST", "/api/table-billing/action", (c) => {
       amountBeforePaymentDiscount = applied.result
         ? applied.result.total
         : grossTotal;
-      paymentDiscountAmount = Math.round(
-        (amountBeforePaymentDiscount * discountPercent) / 100,
-      );
+      paymentDiscountAmount = discount.type === "amount" ? Math.min(amountBeforePaymentDiscount, discount.value) : Math.round((amountBeforePaymentDiscount * discount.value) / 100);
       const total = roundPaymentAmount(Math.max(
         0,
         amountBeforePaymentDiscount - paymentDiscountAmount,
@@ -4037,7 +4046,9 @@ routerAdd("POST", "/api/table-billing/action", (c) => {
             grossAmount: grossTotal,
             discountAmount,
             promotion: applied.result ? applied.result.snapshot : null,
-            paymentDiscountPercent: discountPercent,
+            paymentDiscountType: discount.type,
+            paymentDiscountValue: discount.value,
+            paymentDiscountPercent: discount.type === "percent" ? discount.value : 0,
             paymentDiscountAmount,
             amountBeforePaymentDiscount,
             ...(discountNote ? { paymentDiscountNote: discountNote } : {}),
@@ -4054,7 +4065,9 @@ routerAdd("POST", "/api/table-billing/action", (c) => {
       bill: detail($app, $app.findRecordById("table_bills", billId)),
       grossAmount,
       discountAmount,
-      paymentDiscountPercent: discountPercent,
+      paymentDiscountType: discount.type,
+      paymentDiscountValue: discount.value,
+      paymentDiscountPercent: discount.type === "percent" ? discount.value : 0,
       paymentDiscountAmount,
       amountBeforePaymentDiscount,
       ...(paymentMethod === "cash" ? { change } : {}),
@@ -4065,7 +4078,7 @@ routerAdd("POST", "/api/table-billing/action", (c) => {
     const publicWalletPayment = action === "public_wallet_payment";
     if (publicWalletPayment && (!auth || auth.get("role") !== "user")) throw new ForbiddenError("Chỉ tài khoản khách mới được thanh toán bằng ví");
     if (!publicWalletPayment) requireBillOperator();
-    const discountPercent = paymentDiscountPercent();
+    const discount = paymentDiscount();
     const discountNote = paymentDiscountNote();
     let result;
     let discountAmount = 0;
@@ -4142,9 +4155,7 @@ routerAdd("POST", "/api/table-billing/action", (c) => {
       const amountBeforePaymentDiscount = applied.result
         ? applied.result.total
         : grossTotal;
-      paymentDiscountAmount = Math.round(
-        (amountBeforePaymentDiscount * discountPercent) / 100,
-      );
+      paymentDiscountAmount = discount.type === "amount" ? Math.min(amountBeforePaymentDiscount, discount.value) : Math.round((amountBeforePaymentDiscount * discount.value) / 100);
       const total = roundPaymentAmount(Math.max(
         0,
         amountBeforePaymentDiscount - paymentDiscountAmount,
@@ -4167,7 +4178,9 @@ routerAdd("POST", "/api/table-billing/action", (c) => {
           amount: total,
           details: {
             reason: "Tổng số dư ví không đủ thanh toán",
-            paymentDiscountPercent: discountPercent,
+            paymentDiscountType: discount.type,
+            paymentDiscountValue: discount.value,
+            paymentDiscountPercent: discount.type === "percent" ? discount.value : 0,
             paymentDiscountAmount,
             ...(discountNote ? { paymentDiscountNote: discountNote } : {}),
           },
@@ -4269,7 +4282,9 @@ routerAdd("POST", "/api/table-billing/action", (c) => {
           promotion: applied.result ? applied.result.snapshot : null,
           promoUsed,
           mainUsed,
-          paymentDiscountPercent: discountPercent,
+          paymentDiscountType: discount.type,
+          paymentDiscountValue: discount.value,
+          paymentDiscountPercent: discount.type === "percent" ? discount.value : 0,
           paymentDiscountAmount,
           amountBeforePaymentDiscount,
           ...(discountNote ? { paymentDiscountNote: discountNote } : {}),
@@ -4285,7 +4300,9 @@ routerAdd("POST", "/api/table-billing/action", (c) => {
         promoUsed,
         mainUsed,
         discountAmount,
-        paymentDiscountPercent: discountPercent,
+        paymentDiscountType: discount.type,
+        paymentDiscountValue: discount.value,
+        paymentDiscountPercent: discount.type === "percent" ? discount.value : 0,
         paymentDiscountAmount,
         amountBeforePaymentDiscount,
         bill: detail(txApp, bill),
