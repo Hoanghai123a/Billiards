@@ -29,6 +29,7 @@ type ProductForm = {
   categoryId: string;
   price: string;
   purchasePrice: string;
+  inventoryAlertDays: string;
   billingMode: "quantity" | "time";
   kind: Product["kind"];
   requiresPreparation: boolean;
@@ -116,6 +117,7 @@ const emptyForm = (): ProductForm => ({
   categoryId: "",
   price: "",
   purchasePrice: "",
+  inventoryAlertDays: "",
   billingMode: "quantity",
   kind: "goods",
   requiresPreparation: false,
@@ -456,6 +458,7 @@ export default function AdminProductsPage() {
       categoryId,
       price: String(product.price),
       purchasePrice: String(product.purchase_price ?? ""),
+      inventoryAlertDays: product.inventory_alert_days ? String(product.inventory_alert_days) : "",
       billingMode: product.billing_unit === "hour" ? "time" : "quantity",
       kind:
         product.kind || (product.billing_unit === "hour" ? "service" : "goods"),
@@ -523,6 +526,10 @@ export default function AdminProductsPage() {
         text: "Giá nhập phải là số nguyên không âm",
         type: "warning",
       });
+      return;
+    }
+    if (form.inventoryAlertDays.trim() && (!Number.isInteger(Number(form.inventoryAlertDays)) || Number(form.inventoryAlertDays) < 1 || Number(form.inventoryAlertDays) > 365)) {
+      openSnackbar({ text: "Số ngày cảnh báo phải từ 1 đến 365", type: "warning" });
       return;
     }
     if (form.usesIngredients) {
@@ -625,6 +632,7 @@ export default function AdminProductsPage() {
           form.billingMode === "quantity" && form.purchasePrice.trim()
             ? purchasePrice
             : 0,
+        inventory_alert_days: form.inventoryAlertDays.trim() ? Number(form.inventoryAlertDays) : null,
         kind: form.kind,
         requires_preparation: form.requiresPreparation,
         billing_unit:
@@ -1781,6 +1789,10 @@ export default function AdminProductsPage() {
                   placeholder="0"
                   className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-3 text-base"
                 />
+              </label>
+              <label className="block text-sm font-medium text-slate-700">Số ngày cảnh báo riêng
+                <input type="number" min="1" max="365" value={form.inventoryAlertDays} onChange={(event) => setForm({ ...form, inventoryAlertDays: event.target.value })} placeholder="Theo cài đặt chung" className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-3 text-base" />
+                <span className="mt-1 block text-xs font-normal text-slate-500">Để trống để dùng cài đặt chung.</span>
               </label>
               <label className="block text-sm font-medium text-slate-700">
                 Đơn vị tính

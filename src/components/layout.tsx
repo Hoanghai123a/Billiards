@@ -19,7 +19,6 @@ const AdminWalletPromoSettingsPage = lazy(() => import("@/pages/admin-wallet-pro
 const AdminRegistrationPage = lazy(() => import("@/pages/admin-registration"));
 const AdminStaffPage = lazy(() => import("@/pages/admin-staff"));
 const AdminAttendancePage = lazy(() => import("@/pages/admin-attendance"));
-const AdminAuditLogsPage = lazy(() => import("@/pages/admin-audit-logs"));
 const AdminProductsPage = lazy(() => import("@/pages/admin-products"));
 const AdminBillHistoryPage = lazy(() => import("@/pages/admin-bill-history"));
 const AdminReportsPage = lazy(() => import("@/pages/admin-reports"));
@@ -34,6 +33,8 @@ const AdminSettingsPage = lazy(() => import("@/pages/admin-settings"));
 const AdminNewsPage = lazy(() => import("@/pages/admin-news"));
 const StaffQueuePage = lazy(() => import("@/pages/staff-queue"));
 const PublicBillPage = lazy(() => import("@/pages/public-bill"));
+const LuckySpinPage = lazy(() => import("@/pages/lucky-spin"));
+const AdminLuckySpinPage = lazy(() => import("@/pages/admin-lucky-spin"));
 
 function LoadingScreen() {
   return <div role="status" className="flex min-h-screen items-center justify-center bg-slate-50 px-4 text-sm text-slate-600">Đang tải...</div>;
@@ -89,6 +90,7 @@ function AppRoutes() {
         <Route path="/login" element={<LoginPage />} />
         <Route path="/public-tables" element={<PublicBillPage />} />
         <Route path="/public-tables/:tableId" element={<PublicBillPage />} />
+        <Route path="/lucky-spin" element={<LuckySpinPage />} />
         <Route
           path="/"
           element={<Navigate to="/home" replace />}
@@ -122,12 +124,12 @@ function AppRoutes() {
         <Route path="/admin/wallets" element={<ProtectedRoute><AdminWalletsPage /></ProtectedRoute>} />
         <Route path="/admin/wallet-topups" element={<ProtectedRoute><AdminWalletTopupsPage /></ProtectedRoute>} />
         <Route path="/admin/wallet-spin" element={<ProtectedRoute><AdminWalletSpinPage /></ProtectedRoute>} />
+        <Route path="/admin/lucky-spin" element={<ProtectedRoute><AdminLuckySpinPage /></ProtectedRoute>} />
         <Route path="/admin/wallet-promo" element={<ProtectedRoute><AdminWalletPromoSettingsPage /></ProtectedRoute>} />
         <Route path="/admin/xu" element={<ProtectedRoute><AdminXuPage /></ProtectedRoute>} />
         <Route path="/admin/registration" element={<ProtectedRoute><AdminRegistrationPage /></ProtectedRoute>} />
         <Route path="/admin/staff" element={<ProtectedRoute><AdminStaffPage /></ProtectedRoute>} />
         <Route path="/admin/attendance" element={<ProtectedRoute><AdminAttendancePage /></ProtectedRoute>} />
-        <Route path="/admin/audit-logs" element={<ProtectedRoute><AdminAuditLogsPage /></ProtectedRoute>} />
         <Route path="/admin/products" element={<ProtectedRoute><AdminProductsPage /></ProtectedRoute>} />
         <Route path="/admin/bill-history" element={<ProtectedRoute><AdminBillHistoryPage /></ProtectedRoute>} />
         <Route path="/admin/reports" element={<ProtectedRoute><AdminReportsPage /></ProtectedRoute>} />

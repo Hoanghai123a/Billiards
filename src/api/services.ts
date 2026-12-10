@@ -83,15 +83,6 @@ export const staffAttendanceService = {
   },
 };
 
-export const auditLogService = {
-  async list(input: { from: string; to: string; actor?: string; actions?: string[] }) {
-    const filters = [`created >= "${input.from.replace(/"/g, "")}"`, `created <= "${input.to.replace(/"/g, "")}"`];
-    if (input.actor) filters.push(`actor = "${input.actor.replace(/"/g, "")}"`);
-    if (input.actions?.length) filters.push(`(${input.actions.map((action) => `action = "${action.replace(/"/g, "")}"`).join(" || ")})`);
-    return pb.collection("audit_logs").getFullList<AuditLog>({ filter: filters.join(" && "), sort: "-created", expand: "actor" });
-  },
-};
-
 export const authService = {
   async login(email: string, password: string) {
     const authData = await pb.collection('users').authWithPassword(email, password);
@@ -278,6 +269,18 @@ export const promotionService = {
   },
 };
 
+export interface LuckySpinPrize { name: string; description: string; probability: number; stock: number; used?: number }
+export interface LuckySpinCampaign { id: string; name: string; active: boolean; startAt: string; endAt: string; minAmount: number; productIds: string[]; minMinutes: number; prizes: LuckySpinPrize[] }
+export interface LuckySpinResult { id: string; billId: string; campaignId: string; token: string; status: "pending" | "won" | "lost"; prizeName: string; prizeCode: string; redeemed: boolean; spunAt: string; created: string }
+export const luckySpinService = {
+  async adminGet() { return pb.send<{ campaign: LuckySpinCampaign | null; results: LuckySpinResult[] }>("/api/admin/lucky-spin", { method: "GET" }); },
+  async save(input: Omit<LuckySpinCampaign, "id">) { return pb.send<{ campaign: LuckySpinCampaign }>("/api/admin/lucky-spin", { method: "PUT", body: input }); },
+  async prepare(billId: string) { return pb.send<{ eligible: boolean; reason?: string; campaign?: LuckySpinCampaign; result: LuckySpinResult | null; qrUrl?: string }>("/api/lucky-spin/prepare", { method: "POST", body: { billId } }); },
+  async spin(input: { token?: string; billId?: string }) { return pb.send<LuckySpinResult>("/api/lucky-spin/spin", { method: "POST", body: input }); },
+  async result(token: string) { return pb.send<LuckySpinResult>("/api/lucky-spin/result?token=" + encodeURIComponent(token), { method: "GET" }); },
+  async redeem(id: string) { return pb.send<LuckySpinResult>("/api/admin/lucky-spin/redeem", { method: "POST", body: { id } }); },
+};
+
 export const customerSegmentService = {
   async get() { return pb.send<CustomerSegmentData>('/api/admin/customer-segments', { method: 'GET' }); },
   async createGroup(name: string) { return pb.send('/api/admin/customer-segments', { method: 'POST', body: { action: 'create_group', name } }); },
@@ -456,11 +459,13 @@ export const tableBillingService = {
 };
 
 export const tableBillHistoryService = {
-  async list(input: { billId?: string; category?: 'payment' | 'action'; search?: string; page?: number } = {}) {
+  async list(input: { billId?: string; category?: 'payment' | 'action'; search?: string; actionFilter?: 'adjustments' | 'discounts'; actorId?: string; page?: number } = {}) {
     const query = new URLSearchParams();
     if (input.billId) query.set('billId', input.billId);
     if (input.category) query.set('category', input.category);
     if (input.search) query.set('search', input.search);
+    if (input.actionFilter) query.set('actionFilter', input.actionFilter);
+    if (input.actorId) query.set('actorId', input.actorId);
     if (input.page) query.set('page', String(input.page));
     const suffix = query.toString() ? `?${query.toString()}` : '';
     return pb.send<{ items: TableBillHistoryEvent[]; page: number; hasMore: boolean }>(`/api/table-billing/history${suffix}`, { method: 'GET' });
@@ -514,8 +519,8 @@ export const inventoryService = {
     writeSessionCache(key, result);
     return result;
   },
-  async saveSettings(inventoryRequired: boolean) {
-    const result = await pb.send<InventorySettings>('/api/admin/inventory/settings', { method: 'PATCH', body: { inventoryRequired } });
+  async saveSettings(settings: Pick<InventorySettings, 'inventoryRequired' | 'inventoryAlertDays'>) {
+    const result = await pb.send<InventorySettings>('/api/admin/inventory/settings', { method: 'PATCH', body: settings });
     writeSessionCache(cacheKey('billiard:inventory-settings'), result);
     return result;
   },

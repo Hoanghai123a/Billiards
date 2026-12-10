@@ -120,6 +120,8 @@ routerAdd("GET", "/api/table-billing/history", (c) => {
   const query = info.query || {};
   const billId = String(query.billId || "");
   const category = String(query.category || "");
+  const actionFilter = String(query.actionFilter || "");
+  const actorId = String(query.actorId || "").trim().slice(0, 40);
   const search = String(query.search || "")
     .trim()
     .slice(0, 80);
@@ -131,6 +133,10 @@ routerAdd("GET", "/api/table-billing/history", (c) => {
     throw new BadRequestError("Trang lịch sử không hợp lệ");
   if (category && !["payment", "action"].includes(category))
     throw new BadRequestError("Loại lịch sử không hợp lệ");
+  if (actionFilter && !["adjustments", "discounts"].includes(actionFilter))
+    throw new BadRequestError("Bộ lọc thao tác không hợp lệ");
+  if (actionFilter && category && category !== "action")
+    throw new BadRequestError("Bộ lọc thao tác chỉ dùng trong lịch sử thao tác");
   if (isStaff && category && category !== "payment")
     throw new ForbiddenError("Nhân viên chỉ được xem lịch sử thanh toán");
   if (billId) {
@@ -152,10 +158,18 @@ routerAdd("GET", "/api/table-billing/history", (c) => {
     filter += " && bill_id = {:bill}";
     params.bill = billId;
   }
-  if (category) {
+  if (category && !(actionFilter === "discounts" && category === "action")) {
     filter += " && category = {:category}";
     params.category = category;
   }
+  if (actorId && isAdmin) {
+    filter += " && actor_id = {:actor}";
+    params.actor = actorId;
+  }
+  if (actionFilter === "adjustments")
+    filter += " && (event_type = 'quantity_changed' || event_type = 'item_time_changed' || event_type = 'item_removed')";
+  if (actionFilter === "discounts")
+    filter += " && (event_type = 'payment_completed' || event_type = 'promotion_applied')";
   if (search) {
     filter +=
       " && (table_name ~ {:search} || actor_name ~ {:search} || title ~ {:search})";
@@ -170,7 +184,7 @@ routerAdd("GET", "/api/table-billing/history", (c) => {
     params,
   );
   const hasMore = events.length > 50;
-  const items = events.slice(0, 50).map((event) => {
+  let items = events.slice(0, 50).map((event) => {
     let details = event.get("details") || {};
     if (typeof details === "string") {
       try {
@@ -195,6 +209,10 @@ routerAdd("GET", "/api/table-billing/history", (c) => {
       happenedAt: event.get("happened_at") || event.get("created"),
     };
   });
+  if (actionFilter === "discounts")
+    items = items.filter((event) => event.eventType === "promotion_applied"
+      ? event.amount > 0
+      : Number(event.details.discountAmount) > 0 || Number(event.details.paymentDiscountAmount) > 0);
   return c.json(200, { items, page, hasMore });
 });
 

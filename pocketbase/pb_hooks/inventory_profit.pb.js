@@ -63,6 +63,12 @@ routerUse((c) => {
     return value === undefined || value === null || value === "" ? true : value === true || value === 1 || value === "true"
   }
 
+  const inventoryAlertDefault = 2
+  const inventoryAlertDays = () => {
+    const value = Number($app.findRecordById("stores", store).get("inventory_alert_days"))
+    return Number.isInteger(value) && value > 0 ? value : inventoryAlertDefault
+  }
+
   const reservedQuantity = (app, productId) => {
     const bills = app.findRecordsByFilter("table_bills", "store = {:store} && (status = 'open' || status = 'wallet_pending')", "created", -1, 0, { store })
     const activeBills = {}
@@ -74,15 +80,21 @@ routerUse((c) => {
     }, 0)
   }
 
-  if (method === "GET" && path === "/api/admin/inventory/settings") return c.json(200, { inventoryRequired: inventoryRequired() })
+  if (method === "GET" && path === "/api/admin/inventory/settings") {
+    const raw = $app.findRecordById("stores", store).get("inventory_alert_days")
+    return c.json(200, { inventoryRequired: inventoryRequired(), inventoryAlertDays: Number.isInteger(Number(raw)) && Number(raw) > 0 ? Number(raw) : null })
+  }
 
   if (method === "PATCH" && path === "/api/admin/inventory/settings") {
     const input = info.body || {}
     if (typeof input.inventoryRequired !== "boolean") throw new BadRequestError("Thiết lập tồn kho không hợp lệ")
+    const alertDays = input.inventoryAlertDays === null || input.inventoryAlertDays === "" ? null : Number(input.inventoryAlertDays)
+    if (alertDays !== null && (!Number.isInteger(alertDays) || alertDays < 1 || alertDays > 365)) throw new BadRequestError("Số ngày cảnh báo phải từ 1 đến 365")
     const storeRecord = $app.findRecordById("stores", store)
     storeRecord.set("inventory_required", input.inventoryRequired)
+    storeRecord.set("inventory_alert_days", alertDays)
     $app.save(storeRecord)
-    return c.json(200, { inventoryRequired: input.inventoryRequired })
+    return c.json(200, { inventoryRequired: input.inventoryRequired, inventoryAlertDays: alertDays })
   }
 
   const ingredientJson = (ingredient) => {
@@ -187,7 +199,7 @@ routerUse((c) => {
     if (stockType === "ingredient") {
       const ingredients = $app.findRecordsByFilter("ingredients", "store = {:store}", "name", -1, 0, { store }).filter((row) => !search || String(row.get("name") || "").toLowerCase().includes(search.toLowerCase()))
       const names = {}; ingredients.forEach((row) => { names[row.id] = String(row.get("name") || "Nguyên liệu") })
-      const items = ingredients.map((row) => { const base = ingredientJson(row); return { id: base.id, stockType: "ingredient", name: base.name, category: row.get("product") ? "Mặt hàng kiêm nguyên liệu" : "Nguyên liệu", isActive: base.isActive, billingUnit: "quantity", unitLabel: base.unitLabel, purchasePrice: base.purchasePrice, onHand: base.onHand, reserved: base.reserved, available: base.available, output10Days: 0, outputDays10: 0 } })
+      const items = ingredients.map((row) => { const base = ingredientJson(row); return { id: base.id, stockType: "ingredient", name: base.name, category: row.get("product") ? "Mặt hàng kiêm nguyên liệu" : "Nguyên liệu", isActive: base.isActive, billingUnit: "quantity", unitLabel: base.unitLabel, purchasePrice: base.purchasePrice, onHand: base.onHand, reserved: base.reserved, available: base.available, output10Days: 0, outputDays10: 0, inventoryAlertDays: inventoryAlertDays() } })
       const movements = $app.findRecordsByFilter("inventory_movements", "store = {:store} && ingredient != ''", "-occurred_at", 100, 0, { store }).map((movement) => ({ id: movement.id, productId: movement.get("ingredient"), productName: names[String(movement.get("ingredient") || "")] || "Nguyên liệu", stockType: "ingredient", movementType: movement.get("movement_type"), quantityDelta: Number(movement.get("quantity_delta")) || 0, unitCost: Number(movement.get("unit_cost")) || 0, note: movement.get("note") || "", actorName: "", occurredAt: movement.get("occurred_at") }))
       return c.json(200, { items, movements })
     }
@@ -246,7 +258,8 @@ routerUse((c) => {
         reserved,
         available: onHand - reserved,
         output10Days: outputByProduct[product.id] || 0,
-        outputDays10: Object.keys(outputDaysByProduct[product.id] || {}).length
+        outputDays10: Object.keys(outputDaysByProduct[product.id] || {}).length,
+        inventoryAlertDays: (() => { const value = Number(product.get("inventory_alert_days")); return Number.isInteger(value) && value > 0 ? value : inventoryAlertDays() })()
       }
     })
     const movements = $app.findRecordsByFilter("inventory_movements", "store = {:store}", "-occurred_at", 100, 0, { store })

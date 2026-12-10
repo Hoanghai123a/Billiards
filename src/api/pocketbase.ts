@@ -150,6 +150,7 @@ export interface Product {
   time_pricing?: ProductTimePricing | null;
   image?: string;
   is_active: boolean;
+  inventory_alert_days?: number | null;
   created: string;
   updated: string;
 }
@@ -433,6 +434,7 @@ export interface InventoryItem {
   available: number;
   output10Days: number;
   outputDays10: number;
+  inventoryAlertDays?: number;
 }
 
 export interface InventoryMovement {
@@ -450,6 +452,7 @@ export interface InventoryMovement {
 
 export interface InventorySettings {
   inventoryRequired: boolean;
+  inventoryAlertDays: number | null;
 }
 
 export interface AdminDashboardReport {

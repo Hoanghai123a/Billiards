@@ -179,7 +179,7 @@ export default function AdminInventoryPage() {
     [items],
   );
   const alertRows = useMemo(
-    () => forecastRows.filter(({ daysLeft }) => daysLeft !== null && daysLeft < 2),
+    () => forecastRows.filter(({ item, daysLeft }) => daysLeft !== null && daysLeft < (item.inventoryAlertDays || 2)),
     [forecastRows],
   );
 
@@ -646,7 +646,7 @@ export default function AdminInventoryPage() {
           <div className="flex items-start justify-between gap-3">
             <div>
               <Text.Title size="small">
-                {forecastSheet === "alerts" ? "Cảnh báo tồn dưới 2 ngày" : "Đề xuất nhập kho"}
+                {forecastSheet === "alerts" ? "Cảnh báo tồn kho" : "Đề xuất nhập kho"}
               </Text.Title>
               <Text size="xSmall" className="mt-1 block text-slate-500">
                 {stockType === "ingredient" ? "Nguyên liệu" : "Mặt hàng"} · Dựa trên số ngày có phát sinh bán trong 10 ngày gần nhất
@@ -670,7 +670,7 @@ export default function AdminInventoryPage() {
                     <Text size="small" className="font-semibold text-slate-900">{item.name}</Text>
                     <Text size="xSmall" className="mt-1 block text-slate-500">{item.category} · {item.unitLabel || "lần"}</Text>
                   </div>
-                  {forecastSheet === "alerts" && daysLeft !== null && (
+                {forecastSheet === "alerts" && daysLeft !== null && (
                     <span className="shrink-0 rounded-full bg-rose-100 px-2.5 py-1 text-xs font-bold text-rose-700">
                       Còn {daysLeft.toLocaleString("vi-VN", { maximumFractionDigits: 1 })} ngày
                     </span>
@@ -697,6 +697,13 @@ export default function AdminInventoryPage() {
                         {suggested === null ? "Chưa đủ dữ liệu" : suggested.toLocaleString("vi-VN") + " " + (item.unitLabel || "lần")}
                       </dd>
                     </div>
+                  </dl>
+                )}
+
+                {forecastSheet === "alerts" && (
+                  <dl className="mt-3 grid grid-cols-2 gap-2 text-center">
+                    <div className="rounded-md bg-rose-50 p-2"><dt className="text-[11px] leading-4 text-rose-700">Tồn hiện còn</dt><dd className="mt-1 text-sm font-bold text-rose-900">{item.available.toLocaleString("vi-VN")} {item.unitLabel || "lần"}</dd></div>
+                    <div className="rounded-md bg-slate-50 p-2"><dt className="text-[11px] leading-4 text-slate-500">Trung bình/ngày</dt><dd className="mt-1 text-sm font-bold text-slate-800">{dailyUse === null ? "Chưa đủ dữ liệu" : `${dailyUse.toLocaleString("vi-VN", { maximumFractionDigits: 2 })} ${item.unitLabel || "lần"}`}</dd></div>
                   </dl>
                 )}
               </article>
