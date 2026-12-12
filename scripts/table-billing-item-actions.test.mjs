@@ -119,6 +119,70 @@ function fixture(role = 'staff', { bill = {}, item = {}, extraItems = [], histor
 const events = (state) => state.records().filter((row) => row.collection === 'table_bill_events');
 const details = (state) => JSON.parse(events(state)[0].get('details'));
 
+function mergeFixture(options = {}) {
+  const state = fixture('staff', {
+    ...options,
+    bill: { paused_seconds: 600, ...options.bill },
+    item: { billing_unit: 'hour', unit_price: 60000, started_at: '2026-12-01T00:00:00Z',
+      paused_seconds_at_start: 0, time_pricing: JSON.stringify({ intervalMinutes: 15 }), ...options.item },
+  });
+  state.records().push(new Record('table_bills', 'bill2', {
+    store: 'store1', table: 'table00000000002', customer: 'actor1', status: 'open', paused_seconds: 1800,
+  }));
+  state.records().push(new Record('table_bill_items', 'target-hour', {
+    store: 'store1', bill: 'bill2', billing_unit: 'hour', unit_price: 40000,
+    started_at: '2026-12-01T01:00:00Z', paused_seconds_at_start: 1800,
+  }));
+  return state;
+}
+
+test('merge freezes every source timer at one instant and leaves the target timer untouched', () => {
+  const state = mergeFixture({ extraItems: [{ id: 'source-hour2', billing_unit: 'hour',
+    started_at: '2026-12-01T02:00:00Z', unit_price: 20000 }] });
+  const targetItem = state.records().find((row) => row.id === 'target-hour');
+  const targetBefore = { ...targetItem.fields };
+  const result = state.act('merge_bills', { targetBillId: 'bill2' });
+  assert.equal(result.status, 200);
+  assert.deepEqual(targetItem.fields, targetBefore);
+  const moved = state.records().filter((row) => ['item1', 'source-hour2'].includes(row.id));
+  assert.equal(moved[0].get('stopped_at'), moved[1].get('stopped_at'));
+  for (const item of moved) {
+    assert.equal(item.get('bill'), 'bill2');
+    const snapshot = JSON.parse(item.get('merged_time_snapshot'));
+    assert.equal(snapshot.quantity, item.get('quantity'));
+    assert.equal(snapshot.amount, item.get('line_total'));
+    const expectedMinutes = Math.max(1, Math.ceil((Date.parse(item.get('stopped_at')) - Date.parse(item.get('started_at')) - 600000) / 60000));
+    assert.equal(snapshot.quantity, expectedMinutes / 60);
+  }
+  const frozenBefore = result.body.bill.items.find((row) => row.id === 'item1');
+  const target = state.records().find((row) => row.id === 'bill2');
+  target.set('paused_seconds', 7200);
+  target.set('billing_paused_at', '2026-12-01T03:00:00Z');
+  const refreshed = state.act('public_detail', { tableId: 'table00000000002' }, null).body.bill;
+  assert.deepEqual(refreshed.items.find((row) => row.id === 'item1'), frozenBefore);
+  assert.equal(state.records().find((row) => row.id === 'bill1').get('status'), 'cancelled');
+});
+
+test('merge keeps an already stopped source endpoint and existing pricing rules', () => {
+  const state = mergeFixture({ item: { stopped_at: '2026-12-01T00:41:00Z' } });
+  const result = state.act('merge_bills', { targetBillId: 'bill2' });
+  const item = result.body.bill.items.find((row) => row.id === 'item1');
+  assert.equal(item.stoppedAt, '2026-12-01T00:41:00Z');
+  assert.equal(item.quantity, 31 / 60);
+  assert.equal(item.lineTotal, 180000);
+  assert.equal(item.startedAt, '2026-12-01T00:00:00Z');
+});
+
+test('failed merge rolls back frozen timers, item ownership and bill status', () => {
+  const state = mergeFixture({ failHistory: true });
+  assert.throws(() => state.act('merge_bills', { targetBillId: 'bill2' }), /History unavailable/);
+  const item = state.records().find((row) => row.id === 'item1');
+  assert.equal(item.get('bill'), 'bill1');
+  assert.equal(item.get('stopped_at'), '');
+  assert.equal(item.get('merged_time_snapshot'), '');
+  assert.equal(state.records().find((row) => row.id === 'bill1').get('status'), 'open');
+});
+
 test('staff history only returns their own payment events, including on a bill query', () => {
   const state = fixture('staff', { historyEvents: [
     { id: 'own-payment', actor_id: 'actor1' },

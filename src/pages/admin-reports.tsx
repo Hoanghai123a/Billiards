@@ -130,7 +130,7 @@ export default function AdminReportsPage() {
   };
 
   const setShiftRange = () => {
-    const day = today();
+    const day = from.slice(0, 10) || today();
     const shift = shifts[shiftIndex] || shifts[0];
     const overnight = shift.end <= shift.start;
     setFrom(`${day}T${shift.start}`);

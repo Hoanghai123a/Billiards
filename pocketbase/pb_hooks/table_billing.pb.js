@@ -1845,6 +1845,18 @@ routerAdd("POST", "/api/table-billing/action", (c) => {
     let amount = Number(item.get("line_total")) || 0;
     let timeBreakdown = [];
     if (unit === "hour") {
+      // Merged lines belong to the source bill's clock, not the target's pauses.
+      let frozen = null;
+      try {
+        frozen = JSON.parse(item.getString("merged_time_snapshot") || "null");
+      } catch (_) {}
+      if (
+        frozen && item.get("stopped_at") &&
+        Date.parse(String(item.get("stopped_at")).replace(" ", "T")) === Date.parse(frozen.stoppedAt) &&
+        Number.isFinite(frozen.amount) && Number.isFinite(frozen.quantity) &&
+        Array.isArray(frozen.timeBreakdown)
+      )
+        return { amount: frozen.amount, quantity: frozen.quantity, timeBreakdown: frozen.timeBreakdown };
       const start = Date.parse(
         String(item.get("started_at") || "").replace(" ", "T"),
       );
@@ -1960,7 +1972,7 @@ routerAdd("POST", "/api/table-billing/action", (c) => {
     const sourcePaused = Number(source.get("paused_seconds")) || 0;
     const targetPaused = Number(target.get("paused_seconds")) || 0;
     for (const item of items) {
-      if (item.get("billing_unit") === "hour") {
+      if (item.get("billing_unit") === "hour" && !item.getString("merged_time_snapshot")) {
         const pausedAfterItemStart = Math.max(
           0,
           sourcePaused - (Number(item.get("paused_seconds_at_start")) || 0),
@@ -3118,17 +3130,6 @@ routerAdd("POST", "/api/table-billing/action", (c) => {
       const sourceTableName = displayTableName(txApp, source.get("table"));
       const targetTableName = displayTableName(txApp, target.get("table"));
       const sourceItems = billItems(txApp, source.id);
-      const targetItems = billItems(txApp, target.id);
-      if (
-        sourceItems.filter((item) => item.get("billing_unit") === "hour")
-          .length +
-          targetItems.filter((item) => item.get("billing_unit") === "hour")
-            .length >
-        1
-      )
-        throw new BadRequestError(
-          "Mỗi bàn chỉ được có một mặt hàng tính theo thời gian",
-        );
       const mergedAt = Date.now();
       const mergedAtText = new Date(mergedAt).toISOString();
       for (const item of sourceItems) {
@@ -3139,10 +3140,14 @@ routerAdd("POST", "/api/table-billing/action", (c) => {
           )
         )
           continue;
-        item.set("stopped_at", mergedAtText);
+        if (!item.get("stopped_at")) item.set("stopped_at", mergedAtText);
         const calculated = lineAmount(item, mergedAt, source);
         item.set("quantity", calculated.quantity);
         item.set("line_total", calculated.amount);
+        item.set("merged_time_snapshot", JSON.stringify({
+          ...calculated,
+          stoppedAt: item.get("stopped_at"),
+        }));
         txApp.save(item);
       }
       if (!targetCustomer && targetCustomerId)
@@ -3650,6 +3655,7 @@ routerAdd("POST", "/api/table-billing/action", (c) => {
       const oldStartedAt = item.get("started_at") || "";
       const oldStoppedAt = item.get("stopped_at") || "";
       const oldAmount = lineAmount(item, now, bill).amount;
+      item.set("merged_time_snapshot", null);
       item.set("started_at", new Date(startedAt).toISOString());
       item.set(
         "stopped_at",

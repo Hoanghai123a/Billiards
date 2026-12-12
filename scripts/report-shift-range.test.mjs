@@ -17,18 +17,22 @@ for (const day of ["2026-12-12", "2026-12-31", "2028-02-29"]) {
     [{ start: "22:30", end: "06:15" }, { start: "08:00", end: "08:00" }],
   ]) {
     for (const [shiftIndex, shift] of shifts.entries()) {
-      let from;
+      let from = `${day}T00:00`;
       let to;
-      runInNewContext(code, {
-        today: () => day, shifts, shiftIndex,
+      const context = {
+        today: () => "2030-01-15", shifts, shiftIndex,
+        get from() { return from; },
         setFrom: (value) => { from = value; },
         setTo: (value) => { to = value; },
-      });
-      assert.equal(from, `${day}T${shift.start}`);
-      assert.equal(to, `${shift.end <= shift.start ? nextDay : day}T${shift.end}`);
-      assert.ok(to > from);
+      };
+      for (let click = 0; click < 2; click++) {
+        runInNewContext(`{${code}}`, context);
+        assert.equal(from, `${day}T${shift.start}`);
+        assert.equal(to, `${shift.end <= shift.start ? nextDay : day}T${shift.end}`);
+        assert.ok(to > from);
+      }
     }
   }
 }
 
-console.log("Ca qua đêm bắt đầu hôm nay và kết thúc ngày kế tiếp; ca ban ngày giữ nguyên.");
+console.log("Theo ca dùng ngày ở ô Từ thời điểm, kể cả qua đêm và bấm lại nhiều lần.");
