@@ -454,7 +454,7 @@ routerUse((c) => {
       products: Object.values(products).sort((a, b) => b.revenue - a.revenue),
       daily: Object.values(daily).sort((a, b) => a.date.localeCompare(b.date)),
       hourly: Object.values(hourly).sort((a, b) => a.hour.localeCompare(b.hour)),
-      expenses: (selectedDay ? expenses : expenses.slice(0, 50)).map((expense) => ({ id: expense.id, amount: Number(expense.get("amount")) || 0, category: expense.get("category"), note: expense.get("note") || "", spentAt: expense.get("spent_at") }))
+      expenses: expenses.map((expense) => ({ id: expense.id, amount: Number(expense.get("amount")) || 0, category: expense.get("category"), note: expense.get("note") || "", spentAt: expense.get("spent_at") }))
     })
   }
 

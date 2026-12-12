@@ -58,8 +58,8 @@ test("chi tiết giao với khoảng giờ đã áp dụng, tính cả phút k�
   assert.equal(calls[0].params.to, "2026-12-12 05:31:00.000Z");
 });
 
-test("Dashboard tổng vẫn giữ giới hạn danh sách cũ", () => {
-  assert.equal(dashboard(range).result.expenses.length, 50);
+test("Dashboard trả đủ chi phí để popup xem toàn bộ không bị cắt dữ liệu", () => {
+  assert.equal(dashboard(range).result.expenses.length, 55);
 });
 
 test("từ chối ngày sai, ngày ngoài khoảng và tài khoản không phải admin", () => {
