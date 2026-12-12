@@ -1,6 +1,7 @@
 import type { TableBill, TableBillSessionSummary } from "@/api/pocketbase";
 import { billPaymentService } from "@/api/services";
 import { formatVietnamDateTime } from "@/utils/format";
+import { combineSessionBills } from "@/utils/session-bill";
 
 const money = (value: number) => `${Math.round(Number(value || 0)).toLocaleString("vi-VN")}đ`;
 const escapeHtml = (value: unknown) => String(value ?? "").replace(/[&<>'"]/g, (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "'": "&#39;", '"': "&quot;" }[character] || character));
@@ -42,17 +43,31 @@ export async function openBillPrint(bill: TableBill, storeName: string | null) {
   return true;
 }
 
-export function openSessionBillPrint(summary: TableBillSessionSummary, storeName: string | null) {
+export async function openSessionBillPrint(summary: TableBillSessionSummary, storeName: string | null) {
+  const combined = combineSessionBills(summary);
+  let qrCodeImage = "";
+  if (combined.paymentMethods.includes("transfer")) {
+    try {
+      const settings = await billPaymentService.getSettings();
+      const amount = Math.round(Number(combined.totalAmount));
+      const billId = summary.bills[0]?.id;
+      if (billId && amount > 0 && Number.isSafeInteger(amount) && (settings.tingeeVirtualAccount || (settings.bankId && settings.accountNumber && settings.accountName))) {
+        qrCodeImage = (await billPaymentService.getQrFast({ billId, amount, content: `Tong bill ${combined.tableName} ${summary.sessionId}` }, settings)).qrCodeImage;
+      }
+    } catch {
+      // Printing the combined bill should still work when QR generation is unavailable.
+    }
+  }
   const frame = document.createElement("iframe");
-  frame.setAttribute("title", "Bản in tổng phiên bill");
+  frame.setAttribute("title", "Bản in bill tổng");
   frame.style.cssText = "position:fixed;left:-10000px;top:0;width:1px;height:1px;border:0";
   document.body.appendChild(frame);
   const printWindow = frame.contentWindow;
   const printDocument = frame.contentDocument;
   if (!printWindow || !printDocument) { frame.remove(); return false; }
-  const rows = summary.bills.map((item) => `<tr><td>${escapeHtml(item.tableName)}<small>Bill ${escapeHtml(item.id)} · ${escapeHtml(method(item.paymentMethod))}</small></td><td>${money(item.totalAmount)}</td></tr>`).join("");
+  const rows = combined.items.map((item) => `<tr><td class="item"><strong>${escapeHtml(item.name)}</strong><small>${escapeHtml(item.quantity)} ${escapeHtml(item.unitLabel || (item.billingUnit === "hour" ? "giờ" : "lần"))} × ${money(item.unitPrice)}</small></td><td>${money(item.lineTotal)}</td></tr>`).join("");
   frame.onload = () => { printWindow.focus(); printWindow.print(); };
-  printDocument.write(`<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Tổng phiên bill</title><style>@page{size:58mm auto;margin:0}*{box-sizing:border-box}html,body{margin:0;padding:0;background:#fff;color:#111;font:10px/1.35 Arial,"DejaVu Sans",sans-serif}.receipt{width:48mm;margin:auto;padding:3mm 0;overflow-wrap:anywhere}.center{text-align:center}.center h1{font-size:15px;margin:0 0 3px}.muted,small{color:#444;font-size:.9em}.line{border-top:1px dashed #333;margin:7px 0}.meta{display:flex;justify-content:space-between;gap:8px}.items{width:100%;border-collapse:collapse}.items td{padding:4px 0;vertical-align:top}.items td:last-child{text-align:right;white-space:nowrap}.items small{display:block}.total{display:flex;justify-content:space-between;font-size:12px;font-weight:700}</style></head><body><main class="receipt"><section class="center"><h1>${escapeHtml(storeName || "H2 Billiards")}</h1><div class="muted">TỔNG PHIÊN BILL</div></section><div class="line"></div><div class="meta"><span>Mã phiên</span><strong>${escapeHtml(summary.sessionId)}</strong></div><div class="line"></div><table class="items"><tbody>${rows}</tbody></table><div class="line"></div><div class="total"><span>TỔNG CỘNG</span><strong>${money(summary.totalAmount)}</strong></div><div class="meta" style="margin-top:5px"><span>Còn phải trả</span><strong>${money(summary.outstandingAmount)}</strong></div><p class="muted" style="text-align:center;margin-top:10px">Cảm ơn quý khách. Hẹn gặp lại!</p></main></body></html>`);
+  printDocument.write(`<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Bill tổng ${escapeHtml(combined.tableName)}</title><style>@page{size:58mm auto;margin:0}*{box-sizing:border-box}html,body{margin:0;padding:0;background:#fff;color:#111;font:10px/1.35 Arial,"DejaVu Sans",sans-serif}.receipt{width:48mm;margin:auto;padding:3mm 0;overflow-wrap:anywhere}.center{text-align:center}.center h1{font-size:15px;margin:0 0 3px}.muted,small{color:#444;font-size:.9em}.line{border-top:1px dashed #333;margin:7px 0}.meta,.summary-row{display:flex;justify-content:space-between;gap:8px}.items{width:100%;border-collapse:collapse;table-layout:fixed}.items th,.items td{padding:4px 0;vertical-align:top}.items th{text-align:left;border-bottom:1px dashed #333}.items th:last-child,.items td:last-child{text-align:right;width:25mm;white-space:nowrap}.item{padding-right:3px;word-break:break-word}.item strong,.item small{display:block}.total{font-size:12px;font-weight:700}.qr{text-align:center;margin-top:8px}.qr img{width:34mm;height:34mm;object-fit:contain}</style></head><body><main class="receipt"><section class="center"><h1>${escapeHtml(storeName || "H2 Billiards")}</h1><div class="muted">HÓA ĐƠN TỔNG</div></section><div class="line"></div><div class="meta"><span>Bàn</span><strong>${escapeHtml(combined.tableName)}</strong></div><div class="meta"><span>Thời gian</span><strong>${escapeHtml(formatVietnamDateTime(combined.paidAt))}</strong></div><div class="line"></div><table class="items"><thead><tr><th>Mặt hàng</th><th>Thành tiền</th></tr></thead><tbody>${rows}</tbody></table><div class="line"></div><div class="summary-row"><span>Tổng trước giảm</span><strong>${money(combined.grossAmount)}</strong></div><div class="summary-row"><span>Khuyến mại</span><strong>-${money(combined.discountAmount)}</strong></div><div class="summary-row total"><span>TỔNG THANH TOÁN</span><strong>${money(combined.totalAmount)}</strong></div><div class="summary-row"><span>Phương thức</span><strong>${escapeHtml(combined.paymentMethods.map(method).join(", "))}</strong></div>${qrCodeImage ? `<div class="qr"><img src="${escapeHtml(qrCodeImage)}" alt="Mã QR thanh toán tổng"><div>Quét mã thanh toán ${money(combined.totalAmount)}</div></div>` : ""}<p class="muted" style="text-align:center;margin-top:10px">Cảm ơn quý khách. Hẹn gặp lại!</p></main></body></html>`);
   printDocument.close();
   printWindow.addEventListener("afterprint", () => frame.remove(), { once: true });
   window.setTimeout(() => frame.remove(), 60_000);

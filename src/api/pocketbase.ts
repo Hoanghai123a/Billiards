@@ -264,7 +264,7 @@ export interface TableBillSessionItem {
 
 export interface TableBillSessionSummary {
   sessionId: string;
-  bills: TableBillSessionItem[];
+  bills: TableBill[];
   totalAmount: number;
   outstandingAmount: number;
 }

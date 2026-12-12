@@ -179,7 +179,7 @@ export default function AdminInventoryPage() {
     [items],
   );
   const alertRows = useMemo(
-    () => forecastRows.filter(({ item, daysLeft }) => daysLeft !== null && daysLeft < (item.inventoryAlertDays || 2)),
+    () => forecastRows.filter(({ item, daysLeft }) => item.isActive && daysLeft !== null && daysLeft < (item.inventoryAlertDays || 2)),
     [forecastRows],
   );
 

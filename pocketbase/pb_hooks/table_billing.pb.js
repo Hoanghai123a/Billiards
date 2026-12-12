@@ -2306,20 +2306,7 @@ routerAdd("POST", "/api/table-billing/action", (c) => {
     if (!canOperateBill && !canViewBill($app, bill, auth.id))
       throw new ForbiddenError("Không có quyền xem phiên hóa đơn");
     const bills = sessionBills($app, bill);
-    const items = bills.map((item) => {
-      const value = detail($app, item);
-      return {
-        id: value.id,
-        tableName: value.tableName,
-        status: value.status,
-        paymentMethod: value.paymentMethod,
-        totalAmount: value.totalAmount,
-        paymentRequested: value.paymentRequested,
-        startedAt: value.startedAt,
-        stoppedAt: value.stoppedAt,
-        paidAt: value.paidAt,
-      };
-    });
+    const items = bills.map((item) => detail($app, item));
     const totalAmount = items.reduce((sum, item) => sum + item.totalAmount, 0);
     const outstandingAmount = items.reduce(
       (sum, item) =>

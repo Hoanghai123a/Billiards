@@ -391,7 +391,13 @@ export const tableBillingService = {
     return result.bill;
   },
   async getSessionSummary(billId: string) {
-    return pb.send<TableBillSessionSummary>('/api/table-billing/action', { method: 'POST', body: { action: 'session_summary', billId } });
+    const summary = await pb.send<TableBillSessionSummary>('/api/table-billing/action', { method: 'POST', body: { action: 'session_summary', billId } });
+    summary.bills = await Promise.all(summary.bills.map(async (bill) => {
+      if (Array.isArray(bill.items)) return bill;
+      const result = await pb.send<{ ok: boolean; bill: TableBill }>('/api/table-billing/action', { method: 'POST', body: { action: 'detail', billId: bill.id } });
+      return result.bill;
+    }));
+    return summary;
   },
   async getProducts() {
     const key = cacheKey('billiard:products');
