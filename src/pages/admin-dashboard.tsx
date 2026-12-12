@@ -172,15 +172,15 @@ export default function AdminDashboardPage() {
             ].map(([label, value]) => <div key={label} className="min-w-0 rounded-lg border border-slate-200 bg-slate-50 p-3"><dt className="text-xs text-slate-600">{label}</dt><dd className="mt-1 break-words text-base font-bold text-slate-900">{value}</dd></div>)}
           </dl>
           <section className="space-y-2">
-            <Text.Title size="small">Thu và giá vốn theo mặt hàng</Text.Title>
+            <Text.Title size="small">Kết quả theo mặt hàng</Text.Title>
             <Text size="xSmall" className="text-slate-500">Doanh thu được phân bổ theo số tiền hóa đơn đã thanh toán.</Text>
             {dayReport.products.length ? dayReport.products.map((product) => <article key={product.productId} className="space-y-2 rounded-lg border border-slate-200 p-3">
               <div className="flex flex-wrap items-start justify-between gap-2"><h3 className="min-w-0 break-words text-sm font-semibold text-slate-900">{product.name}</h3><span className="text-xs text-slate-600">{product.outputQuantity.toLocaleString("vi-VN")} {product.unitLabel}</span></div>
-              <dl className="grid grid-cols-2 gap-2 text-sm"><div><dt className="text-xs text-slate-500">Doanh thu</dt><dd className="font-semibold text-emerald-800">{money(product.revenue)}</dd></div><div><dt className="text-xs text-slate-500">Giá vốn</dt><dd className="font-semibold text-rose-800">{money(product.cost)}</dd></div></dl>
+              <dl className="grid grid-cols-3 gap-2 text-sm"><div><dt className="text-xs text-slate-500">Doanh thu</dt><dd className="break-words font-semibold text-emerald-800">{money(product.revenue)}</dd></div><div><dt className="text-xs text-slate-500">Giá vốn</dt><dd className="break-words font-semibold text-rose-800">{money(product.cost)}</dd></div><div><dt className="text-xs text-slate-500">Lợi nhuận</dt><dd className={`break-words font-semibold ${product.profit >= 0 ? "text-emerald-800" : "text-rose-800"}`}>{money(product.profit)}</dd></div></dl>
             </article>) : <p className="py-3 text-sm text-slate-500">Không có mặt hàng được bán trong khoảng thời gian này.</p>}
           </section>
           <section className="space-y-2">
-            <Text.Title size="small">Chi tiết chi phí khác ({dayReport.expenses.length})</Text.Title>
+            <div className="flex flex-wrap items-center justify-between gap-2"><Text.Title size="small">Chi phí khác trong ngày ({dayReport.expenses.length})</Text.Title>{dayReport.expenses.length > 0 && <Text size="small" className="font-semibold text-rose-800">{money(dayReport.summary.otherExpenses)}</Text>}</div>
             {dayReport.expenses.length ? dayReport.expenses.map((expense) => <article key={expense.id} className="flex items-start justify-between gap-3 rounded-lg border border-slate-200 p-3"><div className="min-w-0"><h3 className="break-words text-sm font-semibold text-slate-900">{expense.category}</h3><p className="mt-1 text-xs text-slate-500">{formatVietnamDateTime(expense.spentAt)}</p>{expense.note && <p className="mt-1 whitespace-pre-wrap break-words text-sm text-slate-600">{expense.note}</p>}</div><span className="shrink-0 text-sm font-semibold text-rose-800">{money(expense.amount)}</span></article>) : <p className="py-3 text-sm text-slate-500">Không có khoản chi khác trong khoảng thời gian này.</p>}
           </section>
         </div>}

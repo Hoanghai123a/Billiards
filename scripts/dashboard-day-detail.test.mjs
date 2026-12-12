@@ -41,6 +41,8 @@ test("chi tiết ngày theo giờ Việt Nam, giữ số tổng và đủ hơn 5
   assert.equal(result.summary.paidBills, 1);
   assert.equal(result.expenses.length, 55);
   assert.equal(result.products[0].revenue, 100000);
+  assert.equal(result.products[0].cost, 20000);
+  assert.equal(result.products[0].profit, 80000);
   assert.equal(result.daily[0].date, "2026-12-12");
   for (const { filter, params } of calls) {
     assert.match(filter, /store = \{:store\}/);
