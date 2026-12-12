@@ -556,8 +556,9 @@ export const inventoryService = {
 };
 
 export const adminDashboardService = {
-  async get(from: string, to: string) {
+  async get(from: string, to: string, day?: string) {
     const query = new URLSearchParams({ from, to });
+    if (day) query.set('day', day);
     return pb.send<AdminDashboardReport>(`/api/admin/dashboard?${query.toString()}`, { method: 'GET' });
   },
   async addExpense(input: { amount: number; category: string; note: string; spentAt: string }) {

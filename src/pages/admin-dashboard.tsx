@@ -40,6 +40,29 @@ export default function AdminDashboardPage() {
   const [category, setCategory] = useState("");
   const [note, setNote] = useState("");
   const [spentAt, setSpentAt] = useState(localNow());
+  const [selectedDay, setSelectedDay] = useState("");
+  const [dayReport, setDayReport] = useState<AdminDashboardReport | null>(null);
+  const [dayLoading, setDayLoading] = useState(false);
+  const [dayError, setDayError] = useState("");
+  const dayRequestRef = useRef(0);
+
+  const openDay = async (date: string) => {
+    if (!report) return;
+    const request = ++dayRequestRef.current;
+    setSelectedDay(date);
+    setDayReport(null);
+    setDayError("");
+    setDayLoading(true);
+    try {
+      const result = await adminDashboardService.get(report.from, report.to, date);
+      if (request === dayRequestRef.current) setDayReport(result);
+    } catch (error) {
+      if (request === dayRequestRef.current) setDayError(messageOf(error));
+    } finally {
+      if (request === dayRequestRef.current) setDayLoading(false);
+    }
+  };
+  const closeDay = () => { dayRequestRef.current++; setSelectedDay(""); };
 
   useEffect(() => {
     try { localStorage.setItem(`billiard:admin-dashboard-range:${storeId}`, JSON.stringify({ from, to })); }
@@ -123,12 +146,46 @@ export default function AdminDashboardPage() {
         </section>
 
         <section className="grid gap-5 lg:grid-cols-2">
-          <div className="space-y-2"><Text.Title size="small" className="text-slate-900">Kết quả theo ngày</Text.Title>{report.daily.length ? <div className="divide-y divide-slate-100 rounded-lg border border-slate-200 bg-white">{report.daily.map((day) => <article key={day.date} className="grid grid-cols-2 gap-2 p-3"><Text size="small" className="font-semibold">{formatVietnamDate(`${day.date}T12:00:00+07:00`)}</Text><Text size="small" className={`text-right font-bold ${day.profit >= 0 ? "text-emerald-700" : "text-rose-700"}`}>{money(day.profit)}</Text><Text size="xSmall" className="text-slate-500">Thu {money(day.revenue)} · Chi {money(day.productCost + day.expenses)}</Text><Text size="xSmall" className="text-right text-slate-500">Lợi nhuận</Text></article>)}</div> : <div className="rounded-lg border border-dashed border-slate-300 bg-white p-5 text-sm text-slate-500">Chưa có dữ liệu trong kỳ.</div>}</div>
+          <div className="space-y-2"><Text.Title size="small" className="text-slate-900">Kết quả theo ngày</Text.Title><Text size="xSmall" className="text-slate-500">Bấm vào ngày để xem chi tiết thu, chi.</Text>{report.daily.length ? <div className="divide-y divide-slate-100 rounded-lg border border-slate-200 bg-white">{report.daily.map((day) => <button type="button" key={day.date} onClick={() => void openDay(day.date)} aria-haspopup="dialog" className="grid min-h-11 w-full grid-cols-2 gap-2 p-3 text-left hover:bg-slate-50 active:bg-slate-100 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-emerald-700"><Text size="small" className="font-semibold">{formatVietnamDate(`${day.date}T12:00:00+07:00`)}</Text><Text size="small" className={`text-right font-bold ${day.profit >= 0 ? "text-emerald-700" : "text-rose-700"}`}>{money(day.profit)}</Text><Text size="xSmall" className="text-slate-500">Thu {money(day.revenue)} · Chi {money(day.productCost + day.expenses)}</Text><Text size="xSmall" className="text-right text-slate-500">Lợi nhuận · Xem chi tiết</Text></button>)}</div> : <div className="rounded-lg border border-dashed border-slate-300 bg-white p-5 text-sm text-slate-500">Chưa có dữ liệu trong kỳ.</div>}</div>
           <div className="space-y-2"><Text.Title size="small" className="text-slate-900">Kết quả theo giờ</Text.Title>{report.hourly.length ? <div className="divide-y divide-slate-100 rounded-lg border border-slate-200 bg-white">{report.hourly.map((hour) => <article key={hour.hour} className="grid grid-cols-2 gap-2 p-3"><Text size="small" className="font-semibold">{new Date(hour.hour).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}</Text><Text size="small" className={`text-right font-bold ${hour.profit >= 0 ? "text-emerald-700" : "text-rose-700"}`}>{money(hour.profit)}</Text><Text size="xSmall" className="text-slate-500">Thu {money(hour.revenue)} · Chi {money(hour.productCost + hour.expenses)}</Text><Text size="xSmall" className="text-right text-slate-500">Lợi nhuận</Text></article>)}</div> : <div className="rounded-lg border border-dashed border-slate-300 bg-white p-5 text-sm text-slate-500">Chưa có dữ liệu trong kỳ.</div>}</div>
           <div className="space-y-2"><div className="flex items-center justify-between gap-2"><Text.Title size="small" className="text-slate-900">Chi phí khác</Text.Title><Text size="xSmall" className="font-semibold text-rose-700">{money(summary?.otherExpenses || 0)}</Text></div>{report.expenses.length ? <div className="divide-y divide-slate-100 rounded-lg border border-slate-200 bg-white">{report.expenses.map((expense) => <article key={expense.id} className="flex items-start justify-between gap-3 p-3"><div className="min-w-0"><Text size="small" className="font-semibold text-slate-900">{expense.category}</Text><Text size="xSmall" className="mt-1 block break-words text-slate-500">{expense.note || formatVietnamDate(expense.spentAt)}</Text></div><Text size="small" className="shrink-0 font-semibold text-rose-700">{money(expense.amount)}</Text></article>)}</div> : <div className="rounded-lg border border-dashed border-slate-300 bg-white p-5 text-sm text-slate-500">Chưa có khoản chi khác.</div>}</div>
         </section>
       </>}
     </main>
+
+    <Sheet visible={!!selectedDay} onClose={closeDay} autoHeight swipeToClose>
+      <Box className="max-h-[85dvh] overflow-y-auto px-4 pb-[calc(env(safe-area-inset-bottom,0px)+24px)] pt-4">
+        <div className="flex items-center justify-between gap-3">
+          <Text.Title size="small">Thu, chi ngày {selectedDay && formatVietnamDate(`${selectedDay}T12:00:00+07:00`)}</Text.Title>
+          <button type="button" aria-label="Đóng chi tiết ngày" onClick={closeDay} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-slate-100 focus-visible:ring-2 focus-visible:ring-emerald-700"><Icon icon="zi-close" /></button>
+        </div>
+        <Text size="xSmall" className="mt-1 block text-slate-500">Theo phạm vi giờ đã áp dụng trên Dashboard. Tổng chi gồm giá vốn hàng đã bán và chi phí khác, không phải tổng tiền xuất quỹ.</Text>
+        {dayLoading ? <div role="status" className="flex items-center justify-center gap-2 py-10"><Spinner /><span>Đang tải chi tiết...</span></div> : dayError ? <div role="alert" className="space-y-3 py-6"><p className="text-sm text-rose-700">{dayError}</p><button type="button" onClick={() => void openDay(selectedDay)} className="min-h-11 rounded-lg bg-emerald-700 px-4 text-sm font-semibold text-white">Thử lại</button></div> : dayReport && <div className="mt-4 space-y-5">
+          <dl className="grid grid-cols-2 gap-3">
+            {[
+              ["Tổng thu", money(dayReport.summary.totalRevenue)],
+              ["Hóa đơn đã thanh toán", dayReport.summary.paidBills],
+              ["Giá vốn hàng đã bán", money(dayReport.summary.goodsCost)],
+              ["Chi phí khác", money(dayReport.summary.otherExpenses)],
+              ["Tổng chi", money(dayReport.summary.totalExpenses)],
+              ["Lợi nhuận", money(dayReport.summary.profit)],
+            ].map(([label, value]) => <div key={label} className="min-w-0 rounded-lg border border-slate-200 bg-slate-50 p-3"><dt className="text-xs text-slate-600">{label}</dt><dd className="mt-1 break-words text-base font-bold text-slate-900">{value}</dd></div>)}
+          </dl>
+          <section className="space-y-2">
+            <Text.Title size="small">Thu và giá vốn theo mặt hàng</Text.Title>
+            <Text size="xSmall" className="text-slate-500">Doanh thu được phân bổ theo số tiền hóa đơn đã thanh toán.</Text>
+            {dayReport.products.length ? dayReport.products.map((product) => <article key={product.productId} className="space-y-2 rounded-lg border border-slate-200 p-3">
+              <div className="flex flex-wrap items-start justify-between gap-2"><h3 className="min-w-0 break-words text-sm font-semibold text-slate-900">{product.name}</h3><span className="text-xs text-slate-600">{product.outputQuantity.toLocaleString("vi-VN")} {product.unitLabel}</span></div>
+              <dl className="grid grid-cols-2 gap-2 text-sm"><div><dt className="text-xs text-slate-500">Doanh thu</dt><dd className="font-semibold text-emerald-800">{money(product.revenue)}</dd></div><div><dt className="text-xs text-slate-500">Giá vốn</dt><dd className="font-semibold text-rose-800">{money(product.cost)}</dd></div></dl>
+            </article>) : <p className="py-3 text-sm text-slate-500">Không có mặt hàng được bán trong khoảng thời gian này.</p>}
+          </section>
+          <section className="space-y-2">
+            <Text.Title size="small">Chi tiết chi phí khác ({dayReport.expenses.length})</Text.Title>
+            {dayReport.expenses.length ? dayReport.expenses.map((expense) => <article key={expense.id} className="flex items-start justify-between gap-3 rounded-lg border border-slate-200 p-3"><div className="min-w-0"><h3 className="break-words text-sm font-semibold text-slate-900">{expense.category}</h3><p className="mt-1 text-xs text-slate-500">{formatVietnamDateTime(expense.spentAt)}</p>{expense.note && <p className="mt-1 whitespace-pre-wrap break-words text-sm text-slate-600">{expense.note}</p>}</div><span className="shrink-0 text-sm font-semibold text-rose-800">{money(expense.amount)}</span></article>) : <p className="py-3 text-sm text-slate-500">Không có khoản chi khác trong khoảng thời gian này.</p>}
+          </section>
+        </div>}
+      </Box>
+    </Sheet>
 
     <Sheet visible={expenseOpen} onClose={() => !saving && setExpenseOpen(false)} autoHeight swipeToClose>
       <Box className="space-y-4 px-4 pb-[calc(env(safe-area-inset-bottom,0px)+24px)] pt-4">

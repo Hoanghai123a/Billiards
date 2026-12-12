@@ -39,6 +39,7 @@ www/
 dist/
 
 # PocketBase runtime and local artifacts
+/pb_data/
 pocketbase/pb_data/
 pocketbase/backups/
 pocketbase/node_modules/

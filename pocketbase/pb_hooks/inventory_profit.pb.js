@@ -367,9 +367,17 @@ routerUse((c) => {
       const parsed = new Date(value)
       return Number.isFinite(parsed.getTime()) && parsed.toISOString() === value ? new Date(parsed.getTime() + (end ? 60000 : 0)) : null
     }
-    const fromDate = parseRange(from, false)
-    const toDate = parseRange(to, true)
+    let fromDate = parseRange(from, false)
+    let toDate = parseRange(to, true)
     if (!fromDate || !toDate || fromDate >= toDate) throw new BadRequestError("Khoảng thời gian không hợp lệ")
+    const selectedDay = String(query.day || "")
+    if (selectedDay) {
+      const dayStart = new Date(`${selectedDay}T00:00:00+07:00`)
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(selectedDay) || !Number.isFinite(dayStart.getTime()) || new Date(dayStart.getTime() + 25200000).toISOString().slice(0, 10) !== selectedDay) throw new BadRequestError("Ngày xem chi tiết không hợp lệ")
+      fromDate = new Date(Math.max(fromDate.getTime(), dayStart.getTime()))
+      toDate = new Date(Math.min(toDate.getTime(), dayStart.getTime() + 86400000))
+      if (fromDate >= toDate) throw new BadRequestError("Ngày xem chi tiết nằm ngoài khoảng thống kê")
+    }
     const fromDb = fromDate.toISOString().replace("T", " ")
     const toDb = toDate.toISOString().replace("T", " ")
     const bills = $app.findRecordsByFilter("table_bills", "store = {:store} && status = 'paid' && paid_at >= {:from} && paid_at < {:to}", "paid_at", -1, 0, { store, from: fromDb, to: toDb })
@@ -446,7 +454,7 @@ routerUse((c) => {
       products: Object.values(products).sort((a, b) => b.revenue - a.revenue),
       daily: Object.values(daily).sort((a, b) => a.date.localeCompare(b.date)),
       hourly: Object.values(hourly).sort((a, b) => a.hour.localeCompare(b.hour)),
-      expenses: expenses.slice(0, 50).map((expense) => ({ id: expense.id, amount: Number(expense.get("amount")) || 0, category: expense.get("category"), note: expense.get("note") || "", spentAt: expense.get("spent_at") }))
+      expenses: (selectedDay ? expenses : expenses.slice(0, 50)).map((expense) => ({ id: expense.id, amount: Number(expense.get("amount")) || 0, category: expense.get("category"), note: expense.get("note") || "", spentAt: expense.get("spent_at") }))
     })
   }
 
