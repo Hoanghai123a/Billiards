@@ -1,5 +1,6 @@
 /// <reference path="../pb_data/types.d.ts" />
-routerAdd("GET", "/api/admin/lucky-spin", (c) => { const info = c.requestInfo(); const auth = info.auth || c.auth; if (!auth || String(auth.get("role") || "") !== "admin") throw new ForbiddenError("Chỉ admin mới được thao tác"); const store = String(auth.get("store") || ""); if (!store) throw new ForbiddenError("Tài khoản chưa thuộc cửa hàng"); let campaign = null; try { const rows = $app.findRecordsByFilter("lucky_spin_campaigns", "store = {:store}", "-created", 1, 0, { store }); campaign = rows[0] || null } catch (e) {} let results = []; try { results = $app.findRecordsByFilter("lucky_spin_results", "store = {:store}", "-created", 100, 0, { store }) } catch (e) {} return c.json(200, { campaign: campaign ? { id: campaign.id, name: campaign.get("name"), active: campaign.getBool("active"), startAt: campaign.get("start_at"), endAt: campaign.get("end_at"), minAmount: Number(campaign.get("min_amount")) || 0, productIds: JSON.parse(campaign.get("product_ids") || "[]"), minMinutes: Number(campaign.get("min_minutes")) || 0, prizes: JSON.parse(campaign.get("prizes") || "[]") } : null, results: results.map((r) => ({ id: r.id, billId: r.get("bill"), campaignId: r.get("campaign"), token: r.get("token"), status: r.get("status"), prizeName: r.get("prize_name") || "", prizeCode: r.get("prize_code") || "", redeemed: r.getBool("redeemed"), spunAt: r.get("spun_at") || "", created: r.get("created") })) }) })
+const isNoPrize = (prize) => prize && String(prize.name || "").trim().toLowerCase() === "chúc bạn may mắn lần sau"
+routerAdd("GET", "/api/admin/lucky-spin", (c) => { const info = c.requestInfo(); const auth = info.auth || c.auth; if (!auth || String(auth.get("role") || "") !== "admin") throw new ForbiddenError("Chỉ admin mới được thao tác"); const store = String(auth.get("store") || ""); if (!store) throw new ForbiddenError("Tài khoản chưa thuộc cửa hàng"); let campaign = null; try { const rows = $app.findRecordsByFilter("lucky_spin_campaigns", "store = {:store}", "-created", 1, 0, { store }); campaign = rows[0] || null } catch (e) {} let results = []; try { results = $app.findRecordsByFilter("lucky_spin_results", "store = {:store}", "-created", 100, 0, { store }) } catch (e) {} return c.json(200, { campaign: campaign ? { id: campaign.id, name: campaign.get("name"), active: campaign.getBool("active"), startAt: campaign.get("start_at"), endAt: campaign.get("end_at"), minAmount: Number(campaign.get("min_amount")) || 0, productIds: JSON.parse(campaign.get("product_ids") || "[]"), minMinutes: Number(campaign.get("min_minutes")) || 0, prizes: JSON.parse(campaign.get("prizes") || "[]") } : null, results: results.map((r) => ({ id: r.id, billId: r.get("bill"), campaignId: r.get("campaign"), token: r.get("token"), status: r.get("status"), prizeName: r.get("prize_name") || "", prizeCode: r.get("prize_code") || "", prizeIndex: Number(r.get("prize_index")), redeemed: r.getBool("redeemed"), spunAt: r.get("spun_at") || "", created: r.get("created") })) }) })
 routerAdd("PUT", "/api/admin/lucky-spin", (c) => {
   const info = c.requestInfo()
   const auth = info.auth || c.auth
@@ -19,7 +20,7 @@ routerAdd("PUT", "/api/admin/lucky-spin", (c) => {
     description: cleanText(prize.description, 500),
     probability: Number(prize.probability),
     stock: Number(prize.stock),
-    used: Math.max(0, Math.floor(Number(prize.used) || 0))
+    used: isNoPrize(prize) ? 0 : Math.max(0, Math.floor(Number(prize.used) || 0))
   })) : []
 
   if (!name || !Number.isSafeInteger(minAmount) || minAmount < 0 || !Number.isSafeInteger(minMinutes) || minMinutes < 0 || !Number.isFinite(Date.parse(startAt)) || !Number.isFinite(Date.parse(endAt)) || Date.parse(startAt) >= Date.parse(endAt)) {
@@ -34,6 +35,13 @@ routerAdd("PUT", "/api/admin/lucky-spin", (c) => {
 
   let record
   const existing = $app.findRecordsByFilter("lucky_spin_campaigns", "store = {:store}", "-created", 1, 0, { store })
+  let existingPrizes = []
+  if (existing.length) { try { existingPrizes = JSON.parse(existing[0].get("prizes") || "[]") } catch (e) {} }
+  const normalizedPrizes = prizes.map((prize) => {
+    const previous = existingPrizes.find((saved) => saved.name === prize.name)
+    return { ...prize, used: isNoPrize(prize) ? 0 : Math.max(prize.used, Number(previous && previous.used) || 0) }
+  })
+  if (normalizedPrizes.some((prize) => prize.stock < prize.used)) throw new BadRequestError("Tồn kho không được thấp hơn số phần thưởng đã trúng")
   if (existing.length) record = existing[0]
   else {
     record = new Record($app.findCollectionByNameOrId("lucky_spin_campaigns"))
@@ -46,10 +54,10 @@ routerAdd("PUT", "/api/admin/lucky-spin", (c) => {
   record.set("min_amount", minAmount)
   record.set("min_minutes", minMinutes)
   record.set("product_ids", JSON.stringify(productIds))
-  record.set("prizes", JSON.stringify(prizes))
+  record.set("prizes", JSON.stringify(normalizedPrizes))
   record.set("created_by", auth.id)
   $app.save(record)
-  return c.json(200, { campaign: { id: record.id, name: record.get("name"), active: record.getBool("active"), startAt: record.get("start_at"), endAt: record.get("end_at"), minAmount, productIds, minMinutes, prizes } })
+  return c.json(200, { campaign: { id: record.id, name: record.get("name"), active: record.getBool("active"), startAt: record.get("start_at"), endAt: record.get("end_at"), minAmount, productIds, minMinutes, prizes: normalizedPrizes } })
 })
 routerAdd("POST", "/api/admin/lucky-spin/redeem", (c) => {
   const info = c.requestInfo()
@@ -65,7 +73,7 @@ routerAdd("POST", "/api/admin/lucky-spin/redeem", (c) => {
     result.set("actor", auth.id)
     $app.save(result)
   }
-  return c.json(200, { id: result.id, billId: result.get("bill"), campaignId: result.get("campaign"), token: result.get("token"), status: result.get("status"), prizeName: result.get("prize_name") || "", prizeCode: result.get("prize_code") || "", redeemed: result.getBool("redeemed"), spunAt: result.get("spun_at") || "", created: result.get("created") })
+  return c.json(200, { id: result.id, billId: result.get("bill"), campaignId: result.get("campaign"), token: result.get("token"), status: result.get("status"), prizeName: result.get("prize_name") || "", prizeCode: result.get("prize_code") || "", prizeIndex: Number(result.get("prize_index")), redeemed: result.getBool("redeemed"), spunAt: result.get("spun_at") || "", created: result.get("created") })
 })
 routerAdd("POST", "/api/lucky-spin/prepare", (c) => {
   const info = c.requestInfo()
@@ -111,8 +119,10 @@ routerAdd("POST", "/api/lucky-spin/prepare", (c) => {
     result.set("prize_index", -1)
     $app.save(result)
   }
-  const dto = { id: result.id, billId: result.get("bill"), campaignId: result.get("campaign"), token: result.get("token"), status: result.get("status"), prizeName: result.get("prize_name") || "", prizeCode: result.get("prize_code") || "", redeemed: result.getBool("redeemed"), spunAt: result.get("spun_at") || "", created: result.get("created") }
-  return c.json(200, { eligible: true, result: dto, qrUrl: "/lucky-spin?token=" + encodeURIComponent(result.get("token")) })
+  const dto = { id: result.id, billId: result.get("bill"), campaignId: result.get("campaign"), token: result.get("token"), status: result.get("status"), prizeName: result.get("prize_name") || "", prizeCode: result.get("prize_code") || "", prizeIndex: Number(result.get("prize_index")), redeemed: result.getBool("redeemed"), spunAt: result.get("spun_at") || "", created: result.get("created") }
+  let prizes = []
+  try { prizes = JSON.parse(campaign.get("prizes") || "[]").map((prize, index) => ({ ...prize, index })) } catch (e) {}
+  return c.json(200, { eligible: true, result: dto, prizes, qrUrl: "/lucky-spin?token=" + encodeURIComponent(result.get("token")) })
 })
 routerAdd("POST", "/api/lucky-spin/spin", (c) => {
   const info = c.requestInfo()
@@ -135,14 +145,14 @@ routerAdd("POST", "/api/lucky-spin/spin", (c) => {
     if (!result) throw new BadRequestError("Mã quay số không hợp lệ")
     if (auth && String(auth.get("store") || "") !== result.get("store")) throw new ForbiddenError("Kết quả khác cửa hàng")
     if (result.get("status") !== "pending") {
-      response = { id: result.id, billId: result.get("bill"), campaignId: result.get("campaign"), token: result.get("token"), status: result.get("status"), prizeName: result.get("prize_name") || "", prizeCode: result.get("prize_code") || "", redeemed: result.getBool("redeemed"), spunAt: result.get("spun_at") || "", created: result.get("created") }
+      response = { id: result.id, billId: result.get("bill"), campaignId: result.get("campaign"), token: result.get("token"), status: result.get("status"), prizeName: result.get("prize_name") || "", prizeCode: result.get("prize_code") || "", prizeIndex: Number(result.get("prize_index")), redeemed: result.getBool("redeemed"), spunAt: result.get("spun_at") || "", created: result.get("created") }
       return
     }
 
     const campaign = tx.findRecordById("lucky_spin_campaigns", result.get("campaign"))
     let prizes = []
     try { prizes = JSON.parse(campaign.get("prizes") || "[]") } catch (e) {}
-    const available = prizes.map((prize, index) => ({ ...prize, index })).filter((prize) => Number(prize.used || 0) < Number(prize.stock || 0))
+    const available = prizes.map((prize, index) => ({ ...prize, index })).filter((prize) => Number(prize.probability) > 0 && (isNoPrize(prize) || Number(prize.used || 0) < Number(prize.stock || 0)))
     const sample = parseInt($security.sha256($security.randomString(32)).slice(0, 8), 16) / 0x100000000 * 100
     let selected = null
     let cumulative = 0
@@ -150,18 +160,18 @@ routerAdd("POST", "/api/lucky-spin/spin", (c) => {
       cumulative += Number(prize.probability) || 0
       if (sample < cumulative) { selected = prize; break }
     }
-    result.set("status", selected ? "won" : "lost")
-    result.set("prize_name", selected ? selected.name : "Chúc bạn may mắn lần sau")
+    result.set("status", selected && !isNoPrize(selected) ? "won" : "lost")
+    result.set("prize_name", selected ? selected.name : "Không trúng thưởng")
     result.set("prize_index", selected ? selected.index : -1)
-    result.set("prize_code", selected ? "LS-" + new Date().getTime().toString(36).toUpperCase() + "-" + $security.randomString(5).toUpperCase() : "")
+    result.set("prize_code", selected && !isNoPrize(selected) ? "LS-" + new Date().getTime().toString(36).toUpperCase() + "-" + $security.randomString(5).toUpperCase() : "")
     result.set("spun_at", new Date().toISOString())
     if (auth) result.set("actor", auth.id)
     tx.save(result)
-    if (selected) {
+    if (selected && !isNoPrize(selected)) {
       campaign.set("prizes", JSON.stringify(prizes.map((prize, index) => index === selected.index ? { ...prize, used: (Number(prize.used) || 0) + 1 } : prize)))
       tx.save(campaign)
     }
-    response = { id: result.id, billId: result.get("bill"), campaignId: result.get("campaign"), token: result.get("token"), status: result.get("status"), prizeName: result.get("prize_name") || "", prizeCode: result.get("prize_code") || "", redeemed: result.getBool("redeemed"), spunAt: result.get("spun_at") || "", created: result.get("created") }
+    response = { id: result.id, billId: result.get("bill"), campaignId: result.get("campaign"), token: result.get("token"), status: result.get("status"), prizeName: result.get("prize_name") || "", prizeCode: result.get("prize_code") || "", prizeIndex: Number(result.get("prize_index")), redeemed: result.getBool("redeemed"), spunAt: result.get("spun_at") || "", created: result.get("created") }
   })
   return c.json(200, response)
 })
@@ -171,5 +181,8 @@ routerAdd("GET", "/api/lucky-spin/result", (c) => {
   const rows = $app.findRecordsByFilter("lucky_spin_results", "token = {:token}", "-created", 1, 0, { token })
   const result = rows[0]
   if (!result) throw new BadRequestError("Mã quay số không hợp lệ")
-  return c.json(200, { id: result.id, billId: result.get("bill"), campaignId: result.get("campaign"), token: result.get("token"), status: result.get("status"), prizeName: result.get("prize_name") || "", prizeCode: result.get("prize_code") || "", redeemed: result.getBool("redeemed"), spunAt: result.get("spun_at") || "", created: result.get("created") })
+  const campaign = $app.findRecordById("lucky_spin_campaigns", result.get("campaign"))
+  let prizes = []
+  try { prizes = JSON.parse(campaign.get("prizes") || "[]").map((prize, index) => ({ ...prize, index })) } catch (e) {}
+  return c.json(200, { id: result.id, billId: result.get("bill"), campaignId: result.get("campaign"), token: result.get("token"), status: result.get("status"), prizeName: result.get("prize_name") || "", prizeCode: result.get("prize_code") || "", prizeIndex: Number(result.get("prize_index")), redeemed: result.getBool("redeemed"), spunAt: result.get("spun_at") || "", created: result.get("created"), prizes })
 })

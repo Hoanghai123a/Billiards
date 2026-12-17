@@ -2,8 +2,9 @@ import { useEffect, useState } from "react";
 import { Box, Icon, Page, Sheet, Spinner, Text, useSnackbar } from "zmp-ui";
 import { Navigate, useNavigate } from "react-router-dom";
 
-import { luckySpinService, tableBillingService, type LuckySpinResult } from "@/api/services";
+import { luckySpinService, tableBillingService, type LuckySpinResult, type LuckySpinWheelPrize } from "@/api/services";
 import type { StaffQueueItem } from "@/api/pocketbase";
+import LuckySpinWheelModal from "@/components/lucky-spin-wheel-modal";
 import { useAuth } from "@/contexts/AuthContext";
 import { useStaffQueue } from "@/contexts/StaffQueueContext";
 import { formatVietnamDateTime } from "@/utils/format";
@@ -24,7 +25,7 @@ export default function StaffQueuePage() {
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState("");
   const [cancelGroup, setCancelGroup] = useState<StaffQueueGroup | null>(null);
-  const [rewardOffer, setRewardOffer] = useState<{ result: LuckySpinResult; qrUrl?: string; spinning?: boolean } | null>(null);
+  const [rewardOffer, setRewardOffer] = useState<{ result: LuckySpinResult; prizes: LuckySpinWheelPrize[]; qrUrl?: string } | null>(null);
   const canUse = user?.role === "admin" || user?.role === "staff";
 
   const load = async () => {
@@ -89,7 +90,7 @@ export default function StaffQueuePage() {
         await tableBillingService.payManual(item.billId, "transfer");
         try {
           const spin = await luckySpinService.prepare(item.billId);
-          if (spin.eligible && spin.result) setRewardOffer({ result: spin.result, qrUrl: spin.qrUrl });
+          if (spin.eligible && spin.result) setRewardOffer({ result: spin.result, prizes: spin.prizes || [], qrUrl: spin.qrUrl });
           else if (spin.reason && spin.reason !== "Hiện chưa có chương trình quay số") openSnackbar({ text: spin.reason, type: "info", position: "top" });
         } catch (error) {
           openSnackbar({ text: "Đã xác nhận thanh toán nhưng không kiểm tra được lượt quay: " + messageOf(error), type: "warning", position: "top" });
@@ -163,12 +164,6 @@ export default function StaffQueuePage() {
         <div className="grid grid-cols-2 gap-2"><button disabled={Boolean(busyId)} onClick={() => setCancelGroup(null)} className="min-h-12 rounded-lg border border-slate-300 bg-white px-3 text-sm font-semibold text-slate-700">Quay lại</button><button disabled={Boolean(busyId)} onClick={() => void cancel()} className="flex min-h-12 items-center justify-center gap-2 rounded-lg bg-rose-700 px-3 text-sm font-semibold text-white disabled:opacity-50">{busyId ? <Spinner /> : null}Xác nhận hủy</button></div>
       </Box>}
     </Sheet>
-    <Sheet visible={Boolean(rewardOffer)} onClose={() => setRewardOffer(null)} autoHeight swipeToClose unmountOnClose>
-      {rewardOffer && <Box className="space-y-4 px-4 pb-[calc(env(safe-area-inset-bottom,0px)+24px)] pt-4 text-center">
-        <Text.Title size="small">{rewardOffer.result.status === "pending" ? "Bill có một lượt quay may mắn" : rewardOffer.result.status === "won" ? "Chúc mừng khách hàng!" : "Chúc khách hàng may mắn lần sau"}</Text.Title>
-        {rewardOffer.result.status === "pending" ? <><div className="grid grid-cols-2 gap-2"><button type="button" disabled={rewardOffer.spinning} onClick={() => { setRewardOffer({ ...rewardOffer, spinning: true }); void luckySpinService.spin({ billId: rewardOffer.result.billId }).then((result) => setRewardOffer({ ...rewardOffer, result, spinning: false })).catch((error) => { setRewardOffer({ ...rewardOffer, spinning: false }); openSnackbar({ text: messageOf(error), type: "error" }); }); }} className="min-h-11 rounded-lg bg-amber-500 px-2 text-sm font-semibold text-white disabled:opacity-50">{rewardOffer.spinning ? "Đang quay..." : "Quay tại quầy"}</button>{rewardOffer.qrUrl && <button type="button" onClick={() => window.open(rewardOffer.qrUrl, "_blank", "noopener,noreferrer")} className="min-h-11 rounded-lg border border-amber-400 px-2 text-sm font-semibold text-amber-800">Mở link QR</button>}</div>{rewardOffer.qrUrl && <img alt="Mã QR quay số" className="mx-auto h-40 w-40" src={"https://quickchart.io/qr?text=" + encodeURIComponent(window.location.origin + rewardOffer.qrUrl)} />}</> : <div className="rounded-lg bg-amber-50 p-4"><Text size="small" className="block text-amber-900">{rewardOffer.result.prizeName}</Text>{rewardOffer.result.prizeCode && <Text size="small" className="mt-2 block text-slate-700">Mã nhận thưởng: <strong>{rewardOffer.result.prizeCode}</strong></Text>}</div>}
-        <button type="button" onClick={() => setRewardOffer(null)} className="min-h-11 w-full rounded-lg border border-slate-300 text-sm font-semibold text-slate-700">Đóng</button>
-      </Box>}
-    </Sheet>
+    {rewardOffer && <LuckySpinWheelModal open result={rewardOffer.result} prizes={rewardOffer.prizes} qrUrl={rewardOffer.qrUrl} onClose={() => setRewardOffer(null)} onSpin={async () => { const result = await luckySpinService.spin({ billId: rewardOffer.result.billId }); setRewardOffer((current) => current ? { ...current, result } : current); return result; }} />}
   </Page>;
 }

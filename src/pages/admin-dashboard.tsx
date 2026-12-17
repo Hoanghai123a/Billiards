@@ -1,3 +1,4 @@
+import { createPortal } from "react-dom";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Box, Icon, Page, Sheet, Spinner, Text, useSnackbar } from "zmp-ui";
 import type { FormEvent, ReactElement } from "react";
@@ -20,15 +21,20 @@ const messageOf = (error: any) => error?.response?.message || error?.response?.d
 
 function DashboardList({ title, children }: { title: string; children: ReactElement[] }) {
   const [open, setOpen] = useState(false);
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    if (open) dialogRef.current?.showModal();
+    else dialogRef.current?.close();
+  }, [open]);
   return <>
     {children.slice(0, 5)}
     {children.length > 5 && <button type="button" aria-haspopup="dialog" onClick={() => setOpen(true)} className="min-h-11 w-full rounded-lg px-3 py-2 text-sm font-semibold text-emerald-800 hover:bg-emerald-50 focus-visible:ring-2 focus-visible:ring-emerald-700">Xem toàn bộ ({children.length})</button>}
-    <Sheet visible={open} onClose={() => setOpen(false)} autoHeight swipeToClose>
-      <Box className="max-h-[85dvh] overflow-y-auto px-4 pb-[calc(env(safe-area-inset-bottom,0px)+24px)] pt-4">
-        <div className="flex items-center justify-between gap-3 pb-3"><Text.Title size="small">{title} ({children.length})</Text.Title><button type="button" aria-label="Đóng danh sách" onClick={() => setOpen(false)} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-slate-100 focus-visible:ring-2 focus-visible:ring-emerald-700"><Icon icon="zi-close" /></button></div>
-        <div className="divide-y divide-slate-100 [&_.dashboard-field-label]:!block" onClick={(event) => { if ((event.target as HTMLElement).closest('button[aria-haspopup="dialog"]')) setOpen(false); }}>{open && children}</div>
-      </Box>
-    </Sheet>
+    {createPortal(<dialog ref={dialogRef} onCancel={() => setOpen(false)} onClose={() => setOpen(false)} aria-label={title} className="m-auto w-[calc(100%-24px)] max-w-3xl overflow-hidden rounded-2xl border-0 bg-white p-0 shadow-xl backdrop:bg-black/50">
+      <div className="flex max-h-[85dvh] flex-col">
+        <div className="flex shrink-0 items-center justify-between gap-3 border-b border-slate-200 p-4"><Text.Title size="small">{title} ({children.length})</Text.Title><button autoFocus type="button" aria-label="Đóng danh sách" onClick={() => setOpen(false)} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-slate-100 focus-visible:ring-2 focus-visible:ring-emerald-700"><Icon icon="zi-close" /></button></div>
+        <div className="min-h-0 overflow-y-auto overscroll-contain px-4 pb-6 divide-y divide-slate-100 [&_.dashboard-field-label]:!block" onClick={(event) => { if ((event.target as HTMLElement).closest('button[aria-haspopup="dialog"]')) setOpen(false); }}>{open && children}</div>
+      </div>
+    </dialog>, document.body)}
   </>;
 }
 
@@ -47,6 +53,11 @@ export default function AdminDashboardPage() {
     catch { return localNow(); }
   });
   const [report, setReport] = useState<AdminDashboardReport | null>(null);
+  const hourlyTotals = Array.from({ length: 24 }, (_, hour) => ({ hour, revenue: 0, productCost: 0, expenses: 0, profit: 0 }));
+  for (const row of report?.hourly || []) {
+    const hour = new Date(new Date(row.hour).getTime() + 7 * 3600000).getUTCHours();
+    for (const key of ["revenue", "productCost", "expenses", "profit"] as const) hourlyTotals[hour][key] += row[key];
+  }
   const [loading, setLoading] = useState(true);
   const [expenseOpen, setExpenseOpen] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -161,7 +172,7 @@ export default function AdminDashboardPage() {
 
         <section className="grid gap-5 lg:grid-cols-2">
           <div className="space-y-2"><Text.Title size="small" className="text-slate-900">Kết quả theo ngày</Text.Title><Text size="xSmall" className="text-slate-500">Bấm vào ngày để xem chi tiết thu, chi.</Text>{report.daily.length ? <div className="divide-y divide-slate-100 rounded-lg border border-slate-200 bg-white"><DashboardList title="Kết quả theo ngày">{report.daily.map((day) => <button type="button" key={day.date} onClick={() => void openDay(day.date)} aria-haspopup="dialog" className="grid min-h-11 w-full grid-cols-2 gap-2 p-3 text-left hover:bg-slate-50 active:bg-slate-100 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-emerald-700"><Text size="small" className="font-semibold">{formatVietnamDate(`${day.date}T12:00:00+07:00`)}</Text><Text size="small" className={`text-right font-bold ${day.profit >= 0 ? "text-emerald-700" : "text-rose-700"}`}>{money(day.profit)}</Text><Text size="xSmall" className="text-slate-500">Thu {money(day.revenue)} · Chi {money(day.productCost + day.expenses)}</Text><Text size="xSmall" className="text-right text-slate-500">Lợi nhuận · Xem chi tiết</Text></button>)}</DashboardList></div> : <div className="rounded-lg border border-dashed border-slate-300 bg-white p-5 text-sm text-slate-500">Chưa có dữ liệu trong kỳ.</div>}</div>
-          <div className="space-y-2"><Text.Title size="small" className="text-slate-900">Kết quả theo giờ</Text.Title>{report.hourly.length ? <div className="divide-y divide-slate-100 rounded-lg border border-slate-200 bg-white"><DashboardList title="Kết quả theo giờ">{report.hourly.map((hour) => <article key={hour.hour} className="grid grid-cols-2 gap-2 p-3"><Text size="small" className="font-semibold">{new Date(hour.hour).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}</Text><Text size="small" className={`text-right font-bold ${hour.profit >= 0 ? "text-emerald-700" : "text-rose-700"}`}>{money(hour.profit)}</Text><Text size="xSmall" className="text-slate-500">Thu {money(hour.revenue)} · Chi {money(hour.productCost + hour.expenses)}</Text><Text size="xSmall" className="text-right text-slate-500">Lợi nhuận</Text></article>)}</DashboardList></div> : <div className="rounded-lg border border-dashed border-slate-300 bg-white p-5 text-sm text-slate-500">Chưa có dữ liệu trong kỳ.</div>}</div>
+          <div className="space-y-2"><Text.Title size="small" className="text-slate-900">Kết quả theo giờ</Text.Title><Text size="xSmall" className="text-slate-500">Tổng thu theo từng khung giờ, cộng tất cả ngày trong khoảng thời gian đã chọn.</Text>{report.hourly.length ? <div className="divide-y divide-slate-100 rounded-lg border border-slate-200 bg-white"><DashboardList title="Kết quả theo giờ">{hourlyTotals.map((hour) => <article key={hour.hour} className="grid grid-cols-2 gap-2 p-3"><Text size="small" className="font-semibold">{`${String(hour.hour).padStart(2, "0")}:00 – ${String(hour.hour + 1).padStart(2, "0")}:00`}</Text><Text size="small" className="text-right font-bold text-emerald-700">{money(hour.revenue)}</Text><Text size="xSmall" className="text-slate-500">Thu {money(hour.revenue)} · Chi {money(hour.productCost + hour.expenses)}</Text><Text size="xSmall" className="text-right text-slate-500">Tổng thu</Text></article>)}</DashboardList></div> : <div className="rounded-lg border border-dashed border-slate-300 bg-white p-5 text-sm text-slate-500">Chưa có dữ liệu trong kỳ.</div>}</div>
           <div className="space-y-2"><div className="flex items-center justify-between gap-2"><Text.Title size="small" className="text-slate-900">Chi phí khác</Text.Title><Text size="xSmall" className="font-semibold text-rose-700">{money(summary?.otherExpenses || 0)}</Text></div>{report.expenses.length ? <div className="divide-y divide-slate-100 rounded-lg border border-slate-200 bg-white"><DashboardList title="Chi phí khác">{report.expenses.map((expense) => <article key={expense.id} className="flex items-start justify-between gap-3 p-3"><div className="min-w-0"><Text size="small" className="font-semibold text-slate-900">{expense.category}</Text><Text size="xSmall" className="mt-1 block break-words text-slate-500">{expense.note || formatVietnamDate(expense.spentAt)}</Text></div><Text size="small" className="shrink-0 font-semibold text-rose-700">{money(expense.amount)}</Text></article>)}</DashboardList></div> : <div className="rounded-lg border border-dashed border-slate-300 bg-white p-5 text-sm text-slate-500">Chưa có khoản chi khác.</div>}</div>
         </section>
       </>}

@@ -270,14 +270,15 @@ export const promotionService = {
 };
 
 export interface LuckySpinPrize { name: string; description: string; probability: number; stock: number; used?: number }
+export interface LuckySpinWheelPrize extends LuckySpinPrize { index: number }
 export interface LuckySpinCampaign { id: string; name: string; active: boolean; startAt: string; endAt: string; minAmount: number; productIds: string[]; minMinutes: number; prizes: LuckySpinPrize[] }
-export interface LuckySpinResult { id: string; billId: string; campaignId: string; token: string; status: "pending" | "won" | "lost"; prizeName: string; prizeCode: string; redeemed: boolean; spunAt: string; created: string }
+export interface LuckySpinResult { id: string; billId: string; campaignId: string; token: string; status: "pending" | "won" | "lost"; prizeName: string; prizeCode: string; prizeIndex: number; redeemed: boolean; spunAt: string; created: string }
 export const luckySpinService = {
   async adminGet() { return pb.send<{ campaign: LuckySpinCampaign | null; results: LuckySpinResult[] }>("/api/admin/lucky-spin", { method: "GET" }); },
   async save(input: Omit<LuckySpinCampaign, "id">) { return pb.send<{ campaign: LuckySpinCampaign }>("/api/admin/lucky-spin", { method: "PUT", body: input }); },
-  async prepare(billId: string) { return pb.send<{ eligible: boolean; reason?: string; campaign?: LuckySpinCampaign; result: LuckySpinResult | null; qrUrl?: string }>("/api/lucky-spin/prepare", { method: "POST", body: { billId } }); },
+  async prepare(billId: string) { return pb.send<{ eligible: boolean; reason?: string; result: LuckySpinResult | null; qrUrl?: string; prizes?: LuckySpinWheelPrize[]; campaign?: LuckySpinCampaign }>("/api/lucky-spin/prepare", { method: "POST", body: { billId } }); },
   async spin(input: { token?: string; billId?: string }) { return pb.send<LuckySpinResult>("/api/lucky-spin/spin", { method: "POST", body: input }); },
-  async result(token: string) { return pb.send<LuckySpinResult>("/api/lucky-spin/result?token=" + encodeURIComponent(token), { method: "GET" }); },
+  async result(token: string) { return pb.send<LuckySpinResult & { prizes?: LuckySpinWheelPrize[] }>("/api/lucky-spin/result?token=" + encodeURIComponent(token), { method: "GET" }); },
   async redeem(id: string) { return pb.send<LuckySpinResult>("/api/admin/lucky-spin/redeem", { method: "POST", body: { id } }); },
 };
 

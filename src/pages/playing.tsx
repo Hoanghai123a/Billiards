@@ -8,6 +8,8 @@ import { billPaymentService, luckySpinService, promotionService, tableBillingSer
 import pb, { type BillPaymentSettings, type Promotion, type PromotionSnapshot, type TableBill, type TableBillProduct, type TableMap, type WalletOrder } from "@/api/pocketbase";
 import { useAuth } from "@/contexts/AuthContext";
 import { openBillPrint, openSessionBillPrint } from "@/components/bill-print";
+import LuckySpinWheelModal from "@/components/lucky-spin-wheel-modal";
+import type { LuckySpinWheelPrize } from "@/api/services";
 import { formatDuration, formatMoneyInput, formatVietnamDateTime, fromVietnamDateTimeInput, handleMoneyInput, roundBillQrAmount, toVietnamDateTimeInput } from "@/utils/format";
 import { readSessionCache, writeSessionCache } from "@/utils/session-cache";
 import PinnedPageHeader from "@/components/pinned-page-header";
@@ -79,7 +81,9 @@ export default function PlayingPage() {
   const [paymentQr, setPaymentQr] = useState("");
   const [paymentDone, setPaymentDone] = useState<{ promoUsed?: number; mainUsed?: number } | null>(null);
   const [paymentSuccess, setPaymentSuccess] = useState<TableBill | null>(null);
-  const [luckySpin, setLuckySpin] = useState<{ result: LuckySpinResult | null; qrUrl?: string; reason?: string; loading?: boolean; spinning?: boolean } | null>(null);
+  const [luckySpin, setLuckySpin] = useState<{ result: LuckySpinResult; prizes: LuckySpinWheelPrize[]; qrUrl?: string } | null>(null);
+  const [luckySpinOpen, setLuckySpinOpen] = useState(false);
+  const [luckySpinError, setLuckySpinError] = useState("");
   const [legacyOrder, setLegacyOrder] = useState<WalletOrder | null>(null);
   const [legacyOrderError, setLegacyOrderError] = useState("");
   const [operationsOpen, setOperationsOpen] = useState(false);
@@ -592,15 +596,20 @@ export default function PlayingPage() {
   };
 
   const prepareLuckySpin = async (billId: string) => {
-    setLuckySpin({ result: null, loading: true });
+    setLuckySpin(null);
+    setLuckySpinError("");
     try {
       const spin = await luckySpinService.prepare(billId);
-      setLuckySpin(spin.eligible && spin.result
-        ? { result: spin.result, qrUrl: spin.qrUrl }
-        : { result: null, reason: spin.reason || "Bill chưa đủ điều kiện quay số" });
+      if (spin.eligible && spin.result) {
+        const prizes = spin.prizes?.length ? spin.prizes : spin.campaign?.prizes.map((prize, index) => ({ ...prize, index })) || [];
+        if (!prizes.length) throw new Error("Chưa tải được danh sách phần thưởng. Hãy tải lại cấu hình quay số.");
+        setLuckySpin({ result: spin.result, prizes, qrUrl: spin.qrUrl });
+        setLuckySpinOpen(true);
+      }
+      else if (spin.reason && spin.reason !== "Hiện chưa có chương trình quay số") { setLuckySpinError(spin.reason); openSnackbar({ text: spin.reason, type: "info" }); }
     } catch (error) {
       const reason = errorMessage(error);
-      setLuckySpin({ result: null, reason });
+      setLuckySpinError(reason);
       openSnackbar({ text: "Không thể kiểm tra lượt quay: " + reason, type: "warning" });
     }
   };
@@ -853,11 +862,9 @@ export default function PlayingPage() {
       </Box>
     </Sheet>
     <Sheet visible={Boolean(paymentSuccess)} onClose={() => setPaymentSuccess(null)} autoHeight swipeToClose unmountOnClose>
-        {luckySpin?.loading && <div role="status" className="mx-4 mb-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-center text-sm text-amber-900">Đang kiểm tra lượt quay may mắn...</div>}
-        {luckySpin && !luckySpin.loading && !luckySpin.result && <div className="mx-4 mb-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-center text-sm text-amber-900">{luckySpin.reason}</div>}
-        {luckySpin?.result && paymentSuccess && <div className="mx-4 mb-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-center"><Text.Title size="small">Bạn có một lượt quay may mắn</Text.Title><div className="mt-3 grid grid-cols-2 gap-2"><button type="button" disabled={luckySpin.result.status !== "pending"} onClick={() => void luckySpinService.spin({ billId: paymentSuccess.id }).then((result) => setLuckySpin({ ...luckySpin, result }))} className="min-h-11 rounded-lg bg-amber-500 px-2 text-sm font-semibold text-white">Quay ngay</button>{luckySpin.qrUrl && <button type="button" onClick={() => window.open(luckySpin.qrUrl, "_blank", "noopener,noreferrer")} className="min-h-11 rounded-lg border border-amber-400 px-2 text-sm font-semibold text-amber-800">Mở QR</button>}</div>{luckySpin.qrUrl && luckySpin.result.status === "pending" && <img alt="Mã QR quay số" className="mx-auto mt-3 h-36 w-36" src={"https://quickchart.io/qr?text=" + encodeURIComponent(window.location.origin + luckySpin.qrUrl)} />}{luckySpin.result.status !== "pending" && <Text className="mt-3 block text-amber-900">{luckySpin.result.prizeName}</Text>}</div>}
-        {paymentSuccess && <Box className="space-y-4 px-4 pb-[calc(env(safe-area-inset-bottom,0px)+24px)] pt-4"><div className="flex items-start gap-3"><span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-emerald-700"><Icon icon="zi-check" /></span><div><Text.Title size="small">Thanh toán thành công</Text.Title><Text size="xSmall" className="mt-1 block text-slate-500">Bill đã được chốt và lưu để in lại.</Text></div></div><div className="space-y-2 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-slate-800"><div className="flex justify-between gap-3"><span>Mã bill</span><strong className="break-all text-right">{paymentSuccess.id}</strong></div><div className="flex justify-between gap-3"><span>Bàn</span><strong>{paymentSuccess.tableName}</strong></div><div className="flex justify-between gap-3"><span>Tổng tiền</span><strong>{money(paymentSuccess.totalAmount)}</strong></div><div className="flex justify-between gap-3"><span>Phương thức</span><strong>{paymentSuccess.paymentMethod === "cash" ? "Tiền mặt" : paymentSuccess.paymentMethod === "transfer" ? "Chuyển khoản" : "Ví"}</strong></div><div className="flex justify-between gap-3"><span>Người thu</span><strong>{paymentSuccess.paidByName || user?.fullname || user?.username || "Nhân viên cửa hàng"}</strong></div></div><div className={`grid gap-2 ${sessionSummary && sessionSummary.bills.length > 1 ? "grid-cols-3" : "grid-cols-2"}`}><button onClick={() => void printBill()} className="flex min-h-11 items-center justify-center gap-1 rounded-lg border border-emerald-300 bg-emerald-50 px-2 text-sm font-semibold text-emerald-800"><Icon icon="zi-print" />In bill</button>{sessionSummary && sessionSummary.bills.length > 1 && <button onClick={() => void printSessionBill()} className="flex min-h-11 items-center justify-center gap-1 rounded-lg border border-sky-300 bg-sky-50 px-2 text-sm font-semibold text-sky-800"><Icon icon="zi-print" />In bill tổng</button>}<button onClick={() => setPaymentSuccess(null)} className="min-h-11 rounded-lg bg-emerald-700 px-2 text-sm font-semibold text-white">Đóng</button></div></Box>}
+        {paymentSuccess && <Box className="space-y-4 px-4 pb-[calc(env(safe-area-inset-bottom,0px)+24px)] pt-4"><div className="flex items-start gap-3"><span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-emerald-700"><Icon icon="zi-check" /></span><div><Text.Title size="small">Thanh toán thành công</Text.Title><Text size="xSmall" className="mt-1 block text-slate-500">Bill đã được chốt và lưu để in lại.</Text></div></div><div className="space-y-2 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-slate-800"><div className="flex justify-between gap-3"><span>Mã bill</span><strong className="break-all text-right">{paymentSuccess.id}</strong></div><div className="flex justify-between gap-3"><span>Bàn</span><strong>{paymentSuccess.tableName}</strong></div><div className="flex justify-between gap-3"><span>Tổng tiền</span><strong>{money(paymentSuccess.totalAmount)}</strong></div><div className="flex justify-between gap-3"><span>Phương thức</span><strong>{paymentSuccess.paymentMethod === "cash" ? "Tiền mặt" : paymentSuccess.paymentMethod === "transfer" ? "Chuyển khoản" : "Ví"}</strong></div><div className="flex justify-between gap-3"><span>Người thu</span><strong>{paymentSuccess.paidByName || user?.fullname || user?.username || "Nhân viên cửa hàng"}</strong></div></div>{luckySpinError && <div role="alert" className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900"><p>{luckySpinError}</p><button type="button" onClick={() => void prepareLuckySpin(paymentSuccess.id)} className="mt-2 min-h-10 rounded-lg border border-amber-400 bg-white px-3 font-semibold">Thử tải lượt quay lại</button></div>}{luckySpin && <button type="button" onClick={() => setLuckySpinOpen(true)} className="min-h-11 w-full rounded-lg border border-amber-300 bg-amber-50 text-sm font-semibold text-amber-800">{luckySpin.result.status === "pending" ? "Mở vòng quay" : "Xem kết quả quay"}</button>}<div className={`grid gap-2 ${sessionSummary && sessionSummary.bills.length > 1 ? "grid-cols-3" : "grid-cols-2"}`}><button onClick={() => void printBill()} className="flex min-h-11 items-center justify-center gap-1 rounded-lg border border-emerald-300 bg-emerald-50 px-2 text-sm font-semibold text-emerald-800"><Icon icon="zi-print" />In bill</button>{sessionSummary && sessionSummary.bills.length > 1 && <button onClick={() => void printSessionBill()} className="flex min-h-11 items-center justify-center gap-1 rounded-lg border border-sky-300 bg-sky-50 px-2 text-sm font-semibold text-sky-800"><Icon icon="zi-print" />In bill tổng</button>}<button onClick={() => setPaymentSuccess(null)} className="min-h-11 rounded-lg bg-emerald-700 px-2 text-sm font-semibold text-white">Đóng</button></div></Box>}
     </Sheet>
+    {paymentSuccess && luckySpin && <LuckySpinWheelModal open={luckySpinOpen} result={luckySpin.result} prizes={luckySpin.prizes} qrUrl={luckySpin.qrUrl} onClose={() => setLuckySpinOpen(false)} onSpin={async () => { const result = await luckySpinService.spin({ billId: paymentSuccess.id }); setLuckySpin((current) => current ? { ...current, result } : current); return result; }} />}
     <Sheet visible={operationsOpen} onClose={() => setOperationsOpen(false)} autoHeight swipeToClose unmountOnClose>
       <Box className="space-y-3 px-4 pb-[calc(env(safe-area-inset-bottom,0px)+24px)] pt-4">
         <div className="flex items-center justify-between"><div><Text.Title size="small">Thao tác bill</Text.Title><Text size="xSmall" className="mt-1 text-slate-500">{bill.tableName}</Text></div><button aria-label="Đóng menu thao tác" onClick={() => setOperationsOpen(false)} className="flex h-9 w-9 items-center justify-center rounded-lg bg-slate-100 text-slate-700"><Icon icon="zi-close" /></button></div>

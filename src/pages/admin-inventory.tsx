@@ -114,6 +114,7 @@ export default function AdminInventoryPage() {
   const [exporting, setExporting] = useState(false);
   const [printing, setPrinting] = useState(false);
   const [printSheetOpen, setPrintSheetOpen] = useState(false);
+  const [detailItem, setDetailItem] = useState<InventoryItem | null>(null);
   const [forecastSheet, setForecastSheet] = useState<ForecastSheet>(null);
   const [printOptions, setPrintOptions] = useState(readPrintOptions);
   const [query, setQuery] = useState("");
@@ -480,7 +481,7 @@ export default function AdminInventoryPage() {
                 className="rounded-lg border border-slate-200 bg-white p-3"
               >
                 <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div className="min-w-0 flex-1">
+                  <button type="button" onClick={() => setDetailItem(item)} className="min-w-0 flex-1 text-left" aria-label={`Xem thông tin ${item.name}`}>
                     <Text size="small" className="font-semibold text-slate-900">
                       {item.name}
                     </Text>
@@ -488,7 +489,8 @@ export default function AdminInventoryPage() {
                       {item.category} · {item.unitLabel || "lần"} · Giá nhập{" "}
                       {money(item.purchasePrice)}
                     </Text>
-                  </div>
+                    <span className="mt-1 block text-xs text-emerald-700">Xem tình trạng bán hàng →</span>
+                  </button>
                   <button
                     type="button"
                     aria-label={`Bổ sung tồn ${item.name}`}
@@ -634,6 +636,42 @@ export default function AdminInventoryPage() {
           </button>
         </aside>
       )}
+
+      <Sheet visible={detailItem !== null} onClose={() => setDetailItem(null)} autoHeight swipeToClose unmountOnClose>
+        {detailItem && (() => {
+          const item = items.find((row) => row.id === detailItem.id && row.stockType === detailItem.stockType) || detailItem;
+          const forecast = calculateInventoryForecast(item.available, item.output10Days, item.outputDays10);
+          const canForecast = item.stockType === "product" && item.billingUnit !== "hour";
+          const recent = movements.filter((row) => row.productId === item.id && row.stockType === item.stockType).slice(0, 10);
+          const number = (value: number) => value.toLocaleString("vi-VN", { maximumFractionDigits: 2 });
+          return <Box className="max-h-[80vh] overflow-y-auto px-4 pb-[calc(env(safe-area-inset-bottom,0px)+24px)] pt-4">
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0"><Text.Title size="small" className="break-words">{item.name}</Text.Title><p className="mt-1 text-sm text-slate-500">{item.category} · {item.unitLabel} · {item.isActive ? "Đang hoạt động" : "Ngừng hoạt động"}</p></div>
+              <button type="button" onClick={() => setDetailItem(null)} className="min-h-11 shrink-0 px-3 font-semibold text-slate-600">Đóng</button>
+            </div>
+            <dl className="mt-4 grid grid-cols-2 gap-3">
+              {[
+                ["Tồn hiện có", number(item.onHand)],
+                ["Đang giữ cho hóa đơn mở", number(item.reserved)],
+                ["Khả dụng", number(item.available)],
+                ["Giá nhập", money(item.purchasePrice)],
+                ...(canForecast ? [
+                  ["Xuất bán 10 ngày gần đây", `${number(item.output10Days)} ${item.unitLabel}`],
+                  ["Số ngày có bán trong kỳ", `${item.outputDays10} ngày`],
+                  ["Trung bình / ngày có bán", forecast.dailyUse === null ? "Chưa đủ dữ liệu" : `${number(forecast.dailyUse)} ${item.unitLabel}`],
+                  ["Khả dụng dự kiến", item.available <= 0 ? "Hết khả dụng" : forecast.daysLeft === null ? "Chưa đủ dữ liệu" : `${number(forecast.daysLeft)} ngày có bán`],
+                  ["Đề xuất nhập cho 7 ngày bán", forecast.suggested === null ? "Chưa đủ dữ liệu" : `${number(forecast.suggested)} ${item.unitLabel}`],
+                  ["Ngưỡng cảnh báo", item.inventoryAlertDays ? `${item.inventoryAlertDays} ngày` : "Chưa thiết lập"],
+                ] : []),
+              ].map(([label, value]) => <div key={label} className="rounded-lg bg-slate-50 p-3"><dt className="text-xs text-slate-500">{label}</dt><dd className="mt-1 break-words text-sm font-bold text-slate-900">{value}</dd></div>)}
+            </dl>
+            <p className="mt-3 text-xs leading-relaxed text-slate-500">{canForecast ? "Dựa trên xuất bán đã ghi nhận trong 10 ngày vừa qua. Trung bình tính trên ngày có bán; dự báo không phải số ngày lịch và có thể thay đổi. Đề xuất nhập gồm dự phòng 10%." : "Chưa có thống kê bán hàng và dự báo khả dụng cho loại mặt hàng này."}</p>
+            <h3 className="mt-5 font-semibold">Biến động gần đây</h3>
+            <p className="mt-1 text-xs text-slate-500">Tối đa 10 dòng của mặt hàng trong lịch sử kho hiện được tải; không phải toàn bộ lịch sử.</p>
+            {recent.length === 0 ? <p className="py-4 text-sm text-slate-500">Chưa có biến động trong dữ liệu đang hiển thị.</p> : recent.map((row) => <div key={row.id} className="border-b border-slate-100 py-3 text-sm"><div className="flex justify-between gap-3"><span>{row.movementType === "sale" ? "Xuất bán" : row.movementType === "in" ? "Nhập kho" : "Điều chỉnh"}</span><strong>{row.quantityDelta > 0 ? "+" : ""}{number(row.quantityDelta)} {item.unitLabel}</strong></div><p className="mt-1 text-xs text-slate-500">{dateTime(row.occurredAt)} · {row.actorName}</p>{row.note && <p className="mt-1 break-words text-xs">{row.note}</p>}</div>)}
+          </Box>;
+        })()}
+      </Sheet>
 
       <Sheet
         visible={forecastSheet !== null}
