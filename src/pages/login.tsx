@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { Page, Button, Input, Box, Text } from 'zmp-ui';
 import pb from '@/api/pocketbase';
 import { readSessionCache, writeSessionCache } from '@/utils/session-cache';
@@ -20,6 +20,7 @@ function RequiredMark() {
 export default function LoginPage() {
   const { loginWithPassword, register, isLoading, error, clearError, isAuthenticated } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
   const [mode, setMode] = useState<'login' | 'register'>('login');
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
@@ -41,9 +42,10 @@ export default function LoginPage() {
 
   useEffect(() => {
     if (isAuthenticated) {
-      navigate('/', { replace: true });
+      const returnTo = (location.state as { from?: { pathname?: string; search?: string; hash?: string } } | null)?.from;
+      navigate(returnTo?.pathname ? `${returnTo.pathname}${returnTo.search || ''}${returnTo.hash || ''}` : '/', { replace: true });
     }
-  }, [isAuthenticated, navigate]);
+  }, [isAuthenticated, location.state, navigate]);
 
   useEffect(() => {
     return () => clearError();

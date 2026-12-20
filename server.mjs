@@ -3,6 +3,7 @@ import { extname, join, normalize, relative } from "node:path";
 import { createServer, request as httpRequest } from "node:http";
 import { request as httpsRequest } from "node:https";
 import { fileURLToPath } from "node:url";
+import { createTuyaClient } from "./scripts/tuya-client.mjs";
 
 const root = fileURLToPath(new URL(".", import.meta.url));
 const distDir = join(root, "dist");
@@ -10,6 +11,12 @@ const host = process.env.HOST || "127.0.0.1";
 const port = Number(process.env.PORT || 3300);
 const pbUrl = new URL(process.env.PB_URL || "http://127.0.0.1:8390");
 const proxyPrefix = "/api/public/pb";
+const tuyaBaseUrl = process.env.TUYA_API_BASE_URL || "https://openapi-sg.iotbing.com";
+const tuyaClientId = process.env.TUYA_CLIENT_ID || "";
+const tuyaClientSecret = process.env.TUYA_CLIENT_SECRET || "";
+const tuyaDeviceId = process.env.TUYA_DEVICE_ID || "";
+const tuyaRequest = createTuyaClient({ baseUrl: tuyaBaseUrl, clientId: tuyaClientId, secret: tuyaClientSecret });
+const tuyaDeviceCodes = { 1: "switch_1", 2: "switch_2", 3: "switch_3", 4: "switch_4" };
 
 const contentTypes = {
   ".css": "text/css; charset=utf-8",
@@ -34,6 +41,37 @@ function sendJson(response, status, body) {
     "Content-Length": Buffer.byteLength(payload),
   });
   response.end(payload);
+}
+
+async function authenticatedUser(request) {
+  const authorization = request.headers.authorization;
+  if (!authorization) return null;
+  const result = await fetch(new URL("/api/collections/users/auth-refresh", pbUrl), { method: "POST", headers: { Authorization: authorization } });
+  if (!result.ok) return null;
+  return result.json();
+}
+
+async function handleTuya(request, response, url) {
+  if (request.method === "OPTIONS") { response.writeHead(204); response.end(); return; }
+  try {
+    if (!await authenticatedUser(request)) return sendJson(response, 401, { message: "Bạn cần đăng nhập để điều khiển đèn" });
+  } catch { return sendJson(response, 401, { message: "Phiên đăng nhập không hợp lệ" }); }
+  const statusMatch = url.pathname.match(/^\/api\/tuya\/lights\/status$/);
+  if (statusMatch) {
+    if (request.method !== "GET") return sendJson(response, 405, { message: "Phương thức không được hỗ trợ" });
+    try {
+      const result = await tuyaRequest(`/v2.0/cloud/thing/${encodeURIComponent(tuyaDeviceId)}/shadow/properties?codes=${Object.values(tuyaDeviceCodes).join(",")}`);
+      return sendJson(response, 200, { ok: true, properties: result.result?.properties || [] });
+    } catch (error) { return sendJson(response, 502, { message: error instanceof Error ? error.message : "Không đọc được trạng thái đèn" }); }
+  }
+  const table = Number(url.pathname.match(/^\/api\/tuya\/lights\/table\/(\d+)\/(on|off)$/)?.[1]);
+  const action = url.pathname.endsWith("/on") ? "on" : "off";
+  if (!table || !tuyaDeviceCodes[table]) return sendJson(response, 404, { message: "Bàn điều khiển không hợp lệ" });
+  if (request.method !== "POST") return sendJson(response, 405, { message: "Phương thức không được hỗ trợ" });
+  try {
+    await tuyaRequest(`/v1.0/iot-03/devices/${encodeURIComponent(tuyaDeviceId)}/commands`, "POST", JSON.stringify({ commands: [{ code: tuyaDeviceCodes[table], value: action === "on" }] }));
+    return sendJson(response, 200, { ok: true, table, action });
+  } catch (error) { return sendJson(response, 502, { message: error instanceof Error ? error.message : "Không điều khiển được đèn" }); }
 }
 
 function proxyPocketBase(request, response, path) {
@@ -94,6 +132,7 @@ function serveStatic(request, response) {
 
 createServer((request, response) => {
   const requestUrl = new URL(request.url || "/", "http://localhost");
+  if (requestUrl.pathname.startsWith("/api/tuya/lights/")) { void handleTuya(request, response, requestUrl); return; }
   if (requestUrl.pathname === proxyPrefix || requestUrl.pathname.startsWith(`${proxyPrefix}/`)) {
     proxyPocketBase(request, response, requestUrl.pathname.slice(proxyPrefix.length) || "/");
     return;

@@ -91,7 +91,7 @@ const TabBar = () => {
   }, [location.pathname, tabs]);
 
   const [isStretching, setIsStretching] = useState(false);
-  const isTabBarHidden = location.pathname === "/cart" || location.pathname === "/login" || location.pathname === "/public-tables" || location.pathname.startsWith("/public-tables/");
+  const isTabBarHidden = user?.role === "print_station" || location.pathname === "/cart" || location.pathname === "/login" || location.pathname === "/print-station" || location.pathname === "/public-tables" || location.pathname.startsWith("/public-tables/");
 
   useEffect(() => {
     document.body.classList.toggle("has-bottom-tabbar", !isTabBarHidden);

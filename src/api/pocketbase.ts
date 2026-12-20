@@ -53,7 +53,7 @@ export interface User {
   fullname?: string;
   zalo_id?: string;
   store?: string;
-  role?: 'admin' | 'staff' | 'user';
+  role?: 'admin' | 'staff' | 'user' | 'print_station';
   verified: boolean;
   is_approved?: boolean;
   is_locked?: boolean;
@@ -395,6 +395,20 @@ export interface TableBillHistoryEvent {
   amount: number;
   details: Record<string, unknown>;
   happenedAt: string;
+}
+
+export type PrintJobStatus = 'queued' | 'claimed' | 'printing' | 'printed' | 'failed' | 'cancelled';
+
+export interface PrintJob {
+  id: string;
+  billId: string;
+  printType: 'bill' | 'session';
+  status: PrintJobStatus;
+  attempts: number;
+  lastError: string;
+  created: string;
+  updated: string;
+  printedAt: string;
 }
 
 export interface TableBillingReport {

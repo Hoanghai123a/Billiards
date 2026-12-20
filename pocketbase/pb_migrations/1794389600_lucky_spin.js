@@ -39,6 +39,7 @@ migrate((app) => {
     f("text_lucky_result_prize_code", "prize_code", "text", { max: 80 }),
     f("number_lucky_result_prize_index", "prize_index", "number", { min: -1, max: null, onlyInt: true, default: -1 }),
     f("bool_lucky_result_redeemed", "redeemed", "bool", { default: false }),
+    f("select_lucky_result_claim_status", "claim_status", "select", { maxSelect: 1, values: ["unclaimed", "processing", "claimed"], default: "unclaimed" }),
     f("date_lucky_result_spun_at", "spun_at", "date"),
     f("date_lucky_result_redeemed_at", "redeemed_at", "date")
   ], [

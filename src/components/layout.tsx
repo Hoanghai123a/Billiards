@@ -35,6 +35,7 @@ const StaffQueuePage = lazy(() => import("@/pages/staff-queue"));
 const PublicBillPage = lazy(() => import("@/pages/public-bill"));
 const LuckySpinPage = lazy(() => import("@/pages/lucky-spin"));
 const AdminLuckySpinPage = lazy(() => import("@/pages/admin-lucky-spin"));
+const PrintStationPage = lazy(() => import("@/pages/print-station"));
 
 function LoadingScreen() {
   return <div role="status" className="flex min-h-screen items-center justify-center bg-slate-50 px-4 text-sm text-slate-600">Đang tải...</div>;
@@ -90,6 +91,7 @@ function AppRoutes() {
         <Route path="/login" element={<LoginPage />} />
         <Route path="/public-tables" element={<PublicBillPage />} />
         <Route path="/public-tables/:tableId" element={<PublicBillPage />} />
+        <Route path="/print-station" element={<ProtectedRoute><PrintStationPage /></ProtectedRoute>} />
         <Route path="/lucky-spin" element={<LuckySpinPage />} />
         <Route
           path="/"

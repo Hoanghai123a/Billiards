@@ -17,6 +17,10 @@ export default () => {
       },
       allowedHosts: ["h2.chamcongchua.com"],
       proxy: {
+        "/api/tuya": {
+          target: "http://127.0.0.1:3300",
+          changeOrigin: true,
+        },
         "/api/public/pb": {
           target: "http://127.0.0.1:8390",
           changeOrigin: true,

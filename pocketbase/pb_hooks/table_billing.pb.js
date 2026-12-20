@@ -964,7 +964,7 @@ routerAdd("POST", "/api/table-billing/action", (c) => {
   const isStaff = !!auth && auth.get("role") === "staff";
   const canOperateBill = isAdmin || isStaff;
   // Custom bill actions save records inside a transaction, so record request hooks cannot see them.
-  if (auth && ["admin", "staff"].includes(String(auth.get("role") || "")) && !["detail", "session_summary", "queue_list", "request_list", "payment_request_list", "public_detail", "get_active_bill"].includes(action)) {
+  if (auth && ["admin", "staff"].includes(String(auth.get("role") || "")) && !["detail", "session_summary", "print_job_detail", "queue_list", "request_list", "payment_request_list", "public_detail", "get_active_bill"].includes(action)) {
     try {
       const audit = new Record($app.findCollectionByNameOrId("audit_logs"));
       audit.set("store", store);
@@ -2333,6 +2333,24 @@ routerAdd("POST", "/api/table-billing/action", (c) => {
       totalAmount,
       outstandingAmount,
     });
+  }
+
+  if (action === "print_job_detail") {
+    if (!auth || auth.get("role") !== "print_station")
+      throw new ForbiddenError("Chỉ trạm in mới được lấy dữ liệu lệnh in");
+    const jobId = String(input.jobId || "").trim();
+    if (!jobId) throw new BadRequestError("Thiếu mã lệnh in");
+    const job = $app.findRecordById("print_jobs", jobId);
+    if (job.get("store") !== store || job.get("claimed_by") !== auth.id || !["claimed", "printing"].includes(String(job.get("status") || "")))
+      throw new ForbiddenError("Lệnh in không được giao cho trạm này");
+    const bill = findStoreBill($app, String(job.get("bill_id") || ""));
+    if (bill.get("status") !== "paid") throw new BadRequestError("Chỉ lấy dữ liệu hóa đơn đã thanh toán");
+    if (job.get("print_type") !== "session")
+      return c.json(200, { ok: true, printType: "bill", bill: detail($app, bill) });
+    const bills = sessionBills($app, bill).map((item) => detail($app, item));
+    const totalAmount = bills.reduce((sum, item) => sum + Number(item.totalAmount || 0), 0);
+    const outstandingAmount = bills.reduce((sum, item) => ["paid", "cancelled"].includes(item.status) ? sum : sum + Number(item.totalAmount || 0), 0);
+    return c.json(200, { ok: true, printType: "session", summary: { sessionId: billSessionId(bill), bills, totalAmount, outstandingAmount } });
   }
 
   if (action === "detail") {

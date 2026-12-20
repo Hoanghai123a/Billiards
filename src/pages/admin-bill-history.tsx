@@ -5,7 +5,7 @@ import { useNavigate } from "react-router-dom";
 import { staffAdminService, tableBillHistoryService, tableBillingService } from "@/api/services";
 import type { StaffAccount, TableBillHistoryEvent } from "@/api/pocketbase";
 import { useAuth } from "@/contexts/AuthContext";
-import { openBillPrint } from "@/components/bill-print";
+import BillPrintDialog, { type BillPrintTarget } from "@/components/bill-print-dialog";
 import { formatVietnamDate, formatVietnamDateTime } from "@/utils/format";
 
 const money = (value: number) => `${Math.round(Number(value || 0)).toLocaleString("vi-VN")}đ`;
@@ -45,6 +45,7 @@ export default function AdminBillHistoryPage() {
   const [actionFilter, setActionFilter] = useState<"" | "adjustments" | "discounts">("");
   const [actorId, setActorId] = useState("");
   const [staff, setStaff] = useState<StaffAccount[]>([]);
+  const [printTarget, setPrintTarget] = useState<BillPrintTarget | null>(null);
 
   const load = async (nextPage = 1) => {
     if (nextPage === 1) setLoading(true);
@@ -82,14 +83,6 @@ export default function AdminBillHistoryPage() {
 
   if (!isAdmin && !isStaff) return null;
 
-  const print = async (billId: string) => {
-    try {
-      const result = await tableBillingService.recordPrint(billId);
-      if (!await openBillPrint(result.bill, storeName)) throw new Error("Không thể tạo bản in");
-      openSnackbar({ text: result.reprinted ? "Đã mở bản in lại" : "Đã mở bản in", type: "success", position: "top" });
-    } catch (error) { openSnackbar({ text: messageOf(error), type: "error", position: "top" }); }
-  };
-
   return <Page className="min-h-screen bg-slate-50 pb-[calc(env(safe-area-inset-bottom,0px)+120px)]">
     <main className="mx-auto w-full max-w-3xl space-y-4 px-4 py-4">
       <header className="flex items-center gap-3">
@@ -115,10 +108,11 @@ export default function AdminBillHistoryPage() {
         {Object.entries(grouped).map(([date, dayEvents]) => <section key={date} className="space-y-2"><Text size="small" className="font-semibold text-slate-600">{date}</Text><div className="divide-y divide-slate-200 rounded-lg border border-slate-200 bg-white">{dayEvents.map((event) => <article key={event.id} className="flex gap-3 px-3 py-3">
           <div className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${event.category === "payment" ? "bg-emerald-100 text-emerald-700" : "bg-sky-100 text-sky-700"}`}><Icon icon={event.category === "payment" ? "zi-list-1" : "zi-edit"} /></div>
           <div className="min-w-0 flex-1"><div className="flex items-start justify-between gap-2"><Text size="small" className="font-semibold text-slate-900">{event.title}</Text>{event.amount > 0 && <Text size="small" className="shrink-0 font-semibold text-rose-700">{money(event.amount)}</Text>}</div><Text size="xSmall" className="mt-1 block text-slate-500">{event.tableName} · {dateTime(event.happenedAt)}</Text><Text size="xSmall" className="mt-1 block text-slate-600">{event.actorName}{event.actorRole ? ` · ${roleLabel[event.actorRole] || event.actorRole}` : ""}{event.paymentMethod ? ` · ${methodLabel[event.paymentMethod] || event.paymentMethod}` : ""}</Text>{eventSummary(event) && <Text size="xSmall" className="mt-1 block break-words whitespace-pre-wrap text-slate-500">{eventSummary(event)}</Text>}</div>
-          <div className="flex shrink-0 gap-1">{event.eventType === "payment_completed" && <button aria-label={`In bill ${event.tableName}`} title="In bill" onClick={() => void print(event.billId)} className="flex h-9 w-9 items-center justify-center rounded-lg text-emerald-700 hover:bg-emerald-50"><Icon icon="zi-print" /></button>}<button aria-label={`Mở bill ${event.tableName}`} title="Mở bill" onClick={() => navigate(`/bills/${event.billId}`)} className="flex h-9 w-9 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100"><Icon icon="zi-arrow-right" /></button></div>
+          <div className="flex shrink-0 gap-1">{event.eventType === "payment_completed" && <button aria-label={`In bill ${event.tableName}`} title="In bill" onClick={() => setPrintTarget({ type: "bill", billId: event.billId })} className="flex h-9 w-9 items-center justify-center rounded-lg text-emerald-700 hover:bg-emerald-50"><Icon icon="zi-print" /></button>}<button aria-label={`Mở bill ${event.tableName}`} title="Mở bill" onClick={() => navigate(`/bills/${event.billId}`)} className="flex h-9 w-9 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100"><Icon icon="zi-arrow-right" /></button></div>
         </article>)}</div></section>)}
         {hasMore && <button disabled={loadingMore} onClick={() => void load(page + 1)} className="flex min-h-11 w-full items-center justify-center gap-2 rounded-lg border border-slate-300 bg-white text-sm font-semibold text-slate-700 disabled:opacity-50">{loadingMore ? <Spinner /> : <Icon icon="zi-chevron-down" />}Xem thêm</button>}
       </div>}
     </main>
+    <BillPrintDialog open={Boolean(printTarget)} target={printTarget} storeName={storeName} onClose={() => setPrintTarget(null)} />
   </Page>;
 }

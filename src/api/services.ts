@@ -1,4 +1,4 @@
-import pb, { Store, User, Product, ProductInput, ProductCategory, Table, TableLayout, TableMap, TableBill, TableBillSessionSummary, TableBillCustomer, TableBillProduct, TableBillHistoryEvent, TableBillingReport, TableBillProductHistoryItem, AdminDashboardReport, InventoryItem, InventoryMovement, InventorySettings, Customer, WalletOrder, WalletSummary, WalletTransactionPage, WalletUser, WalletTopup, WalletTopupCreateResult, WalletTopupPayment, WalletPromoSettings, XuAdminUser, XuCheckinResult, XuRedemption, XuReferralSummary, XuReward, XuSettings, XuSummary, XuTransactionPage, BillPaymentSettings, AdminNotification, Promotion, CustomerSegmentData, StaffAccount, StaffAttendance, StaffQueueItem, AuditLog, NewsPost, NewsComment, NewsPostStatus, NewsBlockedAccount } from './pocketbase';
+import pb, { Store, User, Product, ProductInput, ProductCategory, Table, TableLayout, TableMap, TableBill, TableBillSessionSummary, TableBillCustomer, TableBillProduct, TableBillHistoryEvent, TableBillingReport, TableBillProductHistoryItem, PrintJob, AdminDashboardReport, InventoryItem, InventoryMovement, InventorySettings, Customer, WalletOrder, WalletSummary, WalletTransactionPage, WalletUser, WalletTopup, WalletTopupCreateResult, WalletTopupPayment, WalletPromoSettings, XuAdminUser, XuCheckinResult, XuRedemption, XuReferralSummary, XuReward, XuSettings, XuSummary, XuTransactionPage, BillPaymentSettings, AdminNotification, Promotion, CustomerSegmentData, StaffAccount, StaffAttendance, StaffQueueItem, AuditLog, NewsPost, NewsComment, NewsPostStatus, NewsBlockedAccount } from './pocketbase';
 import { clearSessionCachePrefix, readSessionCache, removeSessionCache, writeSessionCache } from '@/utils/session-cache';
 
 const currentStoreId = () => String((pb.authStore.model as { store?: string } | null)?.store || '');
@@ -29,6 +29,11 @@ export const profileService = {
     pb.authStore.save(pb.authStore.token, user);
     return user;
   },
+};
+
+export const lightService = {
+  status() { return fetch('/api/tuya/lights/status', { headers: { Authorization: `Bearer ${pb.authStore.token}` } }).then(async (response) => { const body = await response.json(); if (!response.ok) throw new Error(body.message || 'Không đọc được trạng thái đèn'); return body as { ok: boolean; properties: { code: string; value: boolean; time?: number }[] }; }); },
+  setTable(tableNumber: number, on: boolean) { return fetch(`/api/tuya/lights/table/${tableNumber}/${on ? 'on' : 'off'}`, { method: 'POST', headers: { Authorization: `Bearer ${pb.authStore.token}` } }).then(async (response) => { const body = await response.json(); if (!response.ok) throw new Error(body.message || 'Không điều khiển được đèn'); return body as { ok: boolean; table: number; action: 'on' | 'off' }; }); },
 };
 
 export const newsService = {
@@ -272,14 +277,16 @@ export const promotionService = {
 export interface LuckySpinPrize { name: string; description: string; probability: number; stock: number; used?: number }
 export interface LuckySpinWheelPrize extends LuckySpinPrize { index: number }
 export interface LuckySpinCampaign { id: string; name: string; active: boolean; startAt: string; endAt: string; minAmount: number; productIds: string[]; minMinutes: number; prizes: LuckySpinPrize[] }
-export interface LuckySpinResult { id: string; billId: string; campaignId: string; token: string; status: "pending" | "won" | "lost"; prizeName: string; prizeCode: string; prizeIndex: number; redeemed: boolean; spunAt: string; created: string }
+export type LuckySpinClaimStatus = "unclaimed" | "processing" | "claimed";
+export interface LuckySpinResult { id: string; billId: string; campaignId: string; token: string; status: "pending" | "won" | "lost"; prizeName: string; prizeCode: string; prizeIndex: number; redeemed: boolean; claimStatus: LuckySpinClaimStatus; spunAt: string; created: string }
 export const luckySpinService = {
-  async adminGet() { return pb.send<{ campaign: LuckySpinCampaign | null; results: LuckySpinResult[] }>("/api/admin/lucky-spin", { method: "GET" }); },
+  async adminGet(filters: { from?: string; to?: string; campaignId?: string; claimStatus?: LuckySpinClaimStatus } = {}) { const query = new URLSearchParams(Object.entries(filters).filter(([, value]) => value) as string[][]).toString(); return pb.send<{ campaign: LuckySpinCampaign | null; results: LuckySpinResult[]; stats: { total: number; won: number; unclaimed: number; processing: number; claimed: number; prizes: { name: string; count: number }[] } }>("/api/admin/lucky-spin" + (query ? "?" + query : ""), { method: "GET" }); },
   async save(input: Omit<LuckySpinCampaign, "id">) { return pb.send<{ campaign: LuckySpinCampaign }>("/api/admin/lucky-spin", { method: "PUT", body: input }); },
   async prepare(billId: string) { return pb.send<{ eligible: boolean; reason?: string; result: LuckySpinResult | null; qrUrl?: string; prizes?: LuckySpinWheelPrize[]; campaign?: LuckySpinCampaign }>("/api/lucky-spin/prepare", { method: "POST", body: { billId } }); },
   async spin(input: { token?: string; billId?: string }) { return pb.send<LuckySpinResult>("/api/lucky-spin/spin", { method: "POST", body: input }); },
   async result(token: string) { return pb.send<LuckySpinResult & { prizes?: LuckySpinWheelPrize[] }>("/api/lucky-spin/result?token=" + encodeURIComponent(token), { method: "GET" }); },
   async redeem(id: string) { return pb.send<LuckySpinResult>("/api/admin/lucky-spin/redeem", { method: "POST", body: { id } }); },
+  async updateClaimStatus(ids: string[], claimStatus: LuckySpinClaimStatus) { return pb.send<{ updated: number }>("/api/admin/lucky-spin/claim-status", { method: "POST", body: { ids, claimStatus } }); },
 };
 
 export const customerSegmentService = {
@@ -463,6 +470,51 @@ export const tableBillingService = {
   async recordPrint(billId: string) {
     return pb.send<{ ok: boolean; bill: TableBill; reprinted: boolean }>('/api/table-billing/action', { method: 'POST', body: { action: 'print', billId } });
   }
+};
+
+export const printBridgeService = {
+  async enqueue(input: { billId: string; printType: PrintJob['printType']; requestId: string }) {
+    return pb.send<{ ok: boolean; job: PrintJob; reused: boolean; stationOnline: boolean }>('/api/print-bridge/action', {
+      method: 'POST',
+      body: { action: 'enqueue', ...input },
+    });
+  },
+  async claim(stationId: string) {
+    return pb.send<{ ok: boolean; job: PrintJob | null }>('/api/print-bridge/action', {
+      method: 'POST',
+      body: { action: 'claim', stationId },
+    });
+  },
+  async getStatus(jobId: string) {
+    return pb.send<{ ok: boolean; job: PrintJob; stationOnline: boolean }>('/api/print-bridge/action', {
+      method: 'POST',
+      body: { action: 'status', jobId },
+    });
+  },
+  async getJobContent(jobId: string) {
+    return pb.send<{ ok: boolean; printType: 'bill'; bill: TableBill } | { ok: boolean; printType: 'session'; summary: TableBillSessionSummary }>('/api/table-billing/action', {
+      method: 'POST',
+      body: { action: 'print_job_detail', jobId },
+    });
+  },
+  async update(jobId: string, action: 'printing' | 'printed' | 'failed', error = '') {
+    return pb.send<{ ok: boolean; job: PrintJob }>('/api/print-bridge/action', {
+      method: 'POST',
+      body: { action, jobId, ...(error ? { error } : {}) },
+    });
+  },
+  async retry(jobId: string) {
+    return pb.send<{ ok: boolean; job: PrintJob; stationOnline: boolean }>('/api/print-bridge/action', {
+      method: 'POST',
+      body: { action: 'retry', jobId },
+    });
+  },
+  async cancel(jobId: string) {
+    return pb.send<{ ok: boolean; job: PrintJob }>('/api/print-bridge/action', {
+      method: 'POST',
+      body: { action: 'cancel', jobId },
+    });
+  },
 };
 
 export const tableBillHistoryService = {

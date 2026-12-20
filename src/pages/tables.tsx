@@ -3,7 +3,7 @@ import { Box, Icon, Page, Sheet, Spinner, Text, useSnackbar } from "zmp-ui";
 import { useNavigate } from "react-router-dom";
 import { IoGridOutline, IoLayersOutline, IoQrCodeOutline, IoTimeOutline } from "react-icons/io5";
 
-import { adminNotificationService, tableService, tableBillingService } from "@/api/services";
+import { adminNotificationService, lightService, tableService, tableBillingService } from "@/api/services";
 import pb, { type Table, type TableBillCustomer, type TableMap } from "@/api/pocketbase";
 import { useAuth } from "@/contexts/AuthContext";
 import { readSessionCache, writeSessionCache } from "@/utils/session-cache";
@@ -264,8 +264,15 @@ export default function TablesPage() {
   const startTable = async () => {
     if (!selectedTable) return;
     setBusy(true);
-    try { const result = await tableService.start(selectedTable.id, selectedCustomer, useDefaultProducts); setTableSheetOpen(false); navigate(`/bills/${result.billId}`); }
+    try { const result = await tableService.start(selectedTable.id, selectedCustomer, useDefaultProducts); const lightTable = Number(selectedTable.name.match(/\d+/)?.[0]); if (lightTable >= 1 && lightTable <= 4) lightService.setTable(lightTable, true).catch((error) => openSnackbar({ text: `Không thể bật đèn Bàn ${lightTable}: ${messageOf(error, "lỗi kết nối")}`, type: "warning" })); setTableSheetOpen(false); navigate(`/bills/${result.billId}`); }
     catch (startError) { openSnackbar({ text: messageOf(startError, "Không thể bắt đầu sử dụng bàn"), type: "error" }); await loadTables(); }
+    finally { setBusy(false); }
+  };
+  const toggleLight = async () => {
+    if (!selectedTable || selectedTable.row_number > 4) return;
+    setBusy(true);
+    try { const status = await lightService.status(); const current = status.properties.find((item) => item.code === `switch_${selectedTable.row_number}`)?.value || false; await lightService.setTable(selectedTable.row_number, !current); openSnackbar({ text: `Đã ${current ? "tắt" : "bật"} đèn ${tableLabel(selectedTable)}`, type: "success" }); }
+    catch (error) { openSnackbar({ text: messageOf(error, "Không thể điều khiển đèn"), type: "error" }); }
     finally { setBusy(false); }
   };
   const changeStatus = async (status: Table["status"]) => {
