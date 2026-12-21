@@ -10,6 +10,22 @@ export type BillPrintTarget =
   | { type: "bill"; billId: string }
   | { type: "session"; summary: TableBillSessionSummary };
 
+export async function submitBillPrint(target: BillPrintTarget, storeName: string | null) {
+  if (getPrintMode() === "direct") {
+    if (target.type === "bill") {
+      const result = await tableBillingService.recordPrint(target.billId);
+      if (!await openBillPrint(result.bill, storeName)) throw new Error("Không thể tạo bản in.");
+    } else if (!await openSessionBillPrint(target.summary, storeName)) {
+      throw new Error("Không thể tạo bản in tổng.");
+    }
+    return;
+  }
+
+  const billId = target.type === "bill" ? target.billId : target.summary.bills[0]?.id;
+  if (!billId) throw new Error("Không tìm thấy bill trong phiên.");
+  await printBridgeService.enqueue({ billId, printType: target.type, requestId: newRequestId() });
+}
+
 interface BillPrintDialogProps {
   open: boolean;
   target: BillPrintTarget | null;
@@ -94,12 +110,7 @@ export default function BillPrintDialog({ open, target, storeName, onClose }: Bi
     setError("");
     setNotice("");
     try {
-      if (target.type === "bill") {
-        const result = await tableBillingService.recordPrint(target.billId);
-        if (!await openBillPrint(result.bill, storeName)) throw new Error("Không thể tạo bản in.");
-      } else if (!await openSessionBillPrint(target.summary, storeName)) {
-        throw new Error("Không thể tạo bản in tổng.");
-      }
+      await submitBillPrint(target, storeName);
       setNotice("Đã gửi lệnh tới máy in mặc định trên máy quầy.");
     } catch (printError) {
       setError(errorMessage(printError));
