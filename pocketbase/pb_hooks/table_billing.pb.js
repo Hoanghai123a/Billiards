@@ -4341,8 +4341,9 @@ routerAdd("POST", "/api/table-billing/action", (c) => {
   }
 
   if (action === "print") {
-    requireBillOperator();
     const bill = findStoreBill($app, String(input.billId || ""));
+    if (!canOperateBill && !canViewBill($app, bill, auth.id))
+      throw new ForbiddenError("Không có quyền in hóa đơn");
     if (bill.get("status") !== "paid")
       throw new BadRequestError("Chỉ in hóa đơn đã thanh toán");
     const prior = $app.findRecordsByFilter(

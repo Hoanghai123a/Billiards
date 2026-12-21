@@ -4,6 +4,7 @@ import { Box, Icon, Sheet, Spinner, Text } from "zmp-ui";
 import { printBridgeService, tableBillingService } from "@/api/services";
 import type { PrintJob, TableBillSessionSummary } from "@/api/pocketbase";
 import { openBillPrint, openSessionBillPrint } from "@/components/bill-print";
+import { getPrintMode } from "@/utils/print-mode";
 
 export type BillPrintTarget =
   | { type: "bill"; billId: string }
@@ -28,8 +29,12 @@ const statusLabels: Record<PrintJob["status"], string> = {
 const isTerminal = (status: PrintJob["status"]) => ["printed", "failed", "cancelled"].includes(status);
 
 function errorMessage(error: unknown) {
-  const value = error as { response?: { message?: string; data?: { error?: string } }; message?: string };
-  return value?.response?.data?.error || value?.response?.message || value?.message || "Không thể thực hiện lệnh in.";
+  const value = error as { response?: { message?: string; data?: { error?: string; message?: string } }; message?: string };
+  return value?.response?.data?.error
+    || value?.response?.data?.message
+    || value?.response?.message
+    || value?.message
+    || "Không thể thực hiện lệnh in.";
 }
 
 function newRequestId() {
@@ -43,7 +48,10 @@ export default function BillPrintDialog({ open, target, storeName, onClose }: Bi
   const [stationOnline, setStationOnline] = useState<boolean | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [printMode] = useState(() => getPrintMode());
   const label = target?.type === "session" ? "bill tổng" : "bill";
+  const directPrint = printMode === "direct";
 
   useEffect(() => {
     if (!open) {
@@ -51,6 +59,7 @@ export default function BillPrintDialog({ open, target, storeName, onClose }: Bi
       setStationOnline(null);
       setBusy(false);
       setError("");
+      setNotice("");
     }
   }, [open, target]);
 
@@ -79,10 +88,11 @@ export default function BillPrintDialog({ open, target, storeName, onClose }: Bi
     };
   }, [open, job?.id]);
 
-  const printAtCounter = async () => {
+  const printDirectly = async () => {
     if (!target) return;
     setBusy(true);
     setError("");
+    setNotice("");
     try {
       if (target.type === "bill") {
         const result = await tableBillingService.recordPrint(target.billId);
@@ -90,7 +100,7 @@ export default function BillPrintDialog({ open, target, storeName, onClose }: Bi
       } else if (!await openSessionBillPrint(target.summary, storeName)) {
         throw new Error("Không thể tạo bản in tổng.");
       }
-      setError("Lệnh đã được gửi tới máy in mặc định trên thiết bị này.");
+      setNotice("Đã gửi lệnh tới máy in mặc định trên máy quầy.");
     } catch (printError) {
       setError(errorMessage(printError));
     } finally {
@@ -102,6 +112,7 @@ export default function BillPrintDialog({ open, target, storeName, onClose }: Bi
     if (!target) return;
     setBusy(true);
     setError("");
+    setNotice("");
     try {
       const billId = target.type === "bill" ? target.billId : target.summary.bills[0]?.id;
       if (!billId) throw new Error("Không tìm thấy bill trong phiên.");
@@ -149,7 +160,7 @@ export default function BillPrintDialog({ open, target, storeName, onClose }: Bi
       <header className="flex items-center justify-between gap-3">
         <div className="min-w-0">
           <Text.Title size="small">In {label}</Text.Title>
-          <Text size="xSmall" className="mt-1 block text-slate-500">Chọn nơi nhận lệnh in</Text>
+          <Text size="xSmall" className="mt-1 block text-slate-500">{directPrint ? "In trực tiếp tại máy quầy" : "Gửi lệnh tới máy trạm để in"}</Text>
         </div>
         <button type="button" aria-label="Đóng" disabled={busy} onClick={onClose} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-slate-700 disabled:opacity-50"><Icon icon="zi-close" /></button>
       </header>
@@ -170,16 +181,12 @@ export default function BillPrintDialog({ open, target, storeName, onClose }: Bi
         {job.status === "failed" && <button type="button" disabled={busy} onClick={() => void retry()} className="flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-emerald-700 px-3 text-sm font-semibold text-white disabled:opacity-50">{busy && <Spinner />}Thử in lại</button>}
         {error && !job.lastError && <div role="alert" className="text-xs text-rose-700">{error}</div>}
       </section> : <>
-        <button type="button" disabled={busy} onClick={() => void sendToCounter()} className="flex min-h-14 w-full items-center gap-3 rounded-xl border border-emerald-300 bg-emerald-50 px-4 text-left text-emerald-900 disabled:opacity-50">
+        <button type="button" disabled={busy} onClick={() => void (directPrint ? printDirectly() : sendToCounter())} className="flex min-h-14 w-full items-center gap-3 rounded-xl border border-emerald-300 bg-emerald-50 px-4 text-left text-emerald-900 disabled:opacity-50">
           <Icon icon="zi-print" size={22} />
-          <span className="min-w-0 flex-1"><span className="block text-sm font-semibold">In tại máy quầy</span><span className="mt-1 block text-xs text-emerald-800">Gửi đến máy Windows đang kết nối máy in USB</span></span>
+          <span className="min-w-0 flex-1"><span className="block text-sm font-semibold">{directPrint ? "In ngay tại máy quầy" : "Gửi máy trạm để in"}</span><span className="mt-1 block text-xs text-emerald-800">{directPrint ? "Dùng máy in mặc định đã kết nối với máy quầy" : "Máy trạm sẽ nhận lệnh và in bằng máy in USB mặc định"}</span></span>
           {busy && <Spinner />}
         </button>
-        <button type="button" disabled={busy} onClick={() => void printAtCounter()} className="flex min-h-14 w-full items-center gap-3 rounded-xl border border-slate-200 bg-white px-4 text-left text-slate-800 disabled:opacity-50">
-          <Icon icon="zi-devices" size={22} />
-          <span className="min-w-0 flex-1"><span className="block text-sm font-semibold">In trên thiết bị này</span><span className="mt-1 block text-xs text-slate-500">Dùng máy in đã cài trên thiết bị hiện tại</span></span>
-        </button>
-        <p className="text-xs leading-5 text-slate-500">Trên máy quầy, hãy mở ứng dụng bằng shortcut Trạm in để Chrome tự gửi lệnh mà không mở trang xem trước.</p>
+        {notice && <div role="status" className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">{notice}</div>}
         {error && <div role="alert" className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">{error}</div>}
       </>}
 

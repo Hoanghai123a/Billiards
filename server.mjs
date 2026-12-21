@@ -15,8 +15,14 @@ const tuyaBaseUrl = process.env.TUYA_API_BASE_URL || "https://openapi-sg.iotbing
 const tuyaClientId = process.env.TUYA_CLIENT_ID || "";
 const tuyaClientSecret = process.env.TUYA_CLIENT_SECRET || "";
 const tuyaDeviceId = process.env.TUYA_DEVICE_ID || "";
+const tuyaDeviceId2 = process.env.TUYA_DEVICE_ID_SWITCH_2 || "";
 const tuyaRequest = createTuyaClient({ baseUrl: tuyaBaseUrl, clientId: tuyaClientId, secret: tuyaClientSecret });
-const tuyaDeviceCodes = { 1: "switch_1", 2: "switch_2", 3: "switch_3", 4: "switch_4" };
+const tuyaTableMap = {
+  1: { deviceId: tuyaDeviceId, code: "switch_1" }, 2: { deviceId: tuyaDeviceId, code: "switch_2" },
+  3: { deviceId: tuyaDeviceId, code: "switch_3" }, 4: { deviceId: tuyaDeviceId, code: "switch_4" },
+  5: { deviceId: tuyaDeviceId2, code: "switch_1" }, 6: { deviceId: tuyaDeviceId2, code: "switch_2" },
+  7: { deviceId: tuyaDeviceId2, code: "switch_3" },
+};
 
 const contentTypes = {
   ".css": "text/css; charset=utf-8",
@@ -60,16 +66,25 @@ async function handleTuya(request, response, url) {
   if (statusMatch) {
     if (request.method !== "GET") return sendJson(response, 405, { message: "Phương thức không được hỗ trợ" });
     try {
-      const result = await tuyaRequest(`/v2.0/cloud/thing/${encodeURIComponent(tuyaDeviceId)}/shadow/properties?codes=${Object.values(tuyaDeviceCodes).join(",")}`);
-      return sendJson(response, 200, { ok: true, properties: result.result?.properties || [] });
+      const properties = [];
+      for (const deviceId of [...new Set(Object.values(tuyaTableMap).map(({ deviceId }) => deviceId).filter(Boolean))]) {
+        const codes = Object.values(tuyaTableMap).filter((item) => item.deviceId === deviceId).map(({ code }) => code).join(",");
+        const result = await tuyaRequest(`/v2.0/cloud/thing/${encodeURIComponent(deviceId)}/shadow/properties?codes=${codes}`);
+        properties.push(...(result.result?.properties || []).map((property) => {
+          const table = Object.entries(tuyaTableMap).find(([, item]) => item.deviceId === deviceId && item.code === property.code)?.[0];
+          return { ...property, code: table ? `switch_${table}` : property.code, deviceId };
+        }));
+      }
+      return sendJson(response, 200, { ok: true, properties });
     } catch (error) { return sendJson(response, 502, { message: error instanceof Error ? error.message : "Không đọc được trạng thái đèn" }); }
   }
   const table = Number(url.pathname.match(/^\/api\/tuya\/lights\/table\/(\d+)\/(on|off)$/)?.[1]);
   const action = url.pathname.endsWith("/on") ? "on" : "off";
-  if (!table || !tuyaDeviceCodes[table]) return sendJson(response, 404, { message: "Bàn điều khiển không hợp lệ" });
+  const tableConfig = tuyaTableMap[table];
+  if (!table || !tableConfig?.deviceId) return sendJson(response, 404, { message: "Bàn điều khiển chưa được cấu hình" });
   if (request.method !== "POST") return sendJson(response, 405, { message: "Phương thức không được hỗ trợ" });
   try {
-    await tuyaRequest(`/v1.0/iot-03/devices/${encodeURIComponent(tuyaDeviceId)}/commands`, "POST", JSON.stringify({ commands: [{ code: tuyaDeviceCodes[table], value: action === "on" }] }));
+    await tuyaRequest(`/v1.0/iot-03/devices/${encodeURIComponent(tableConfig.deviceId)}/commands`, "POST", JSON.stringify({ commands: [{ code: tableConfig.code, value: action === "on" }] }));
     return sendJson(response, 200, { ok: true, table, action });
   } catch (error) { return sendJson(response, 502, { message: error instanceof Error ? error.message : "Không điều khiển được đèn" }); }
 }

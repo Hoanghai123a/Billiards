@@ -13,10 +13,12 @@ if (-not $chrome) {
 }
 
 $profile = Join-Path $env:LOCALAPPDATA "H2Billiards\ChromeProfile"
+$separator = if ($Url.Contains("?")) { "&" } else { "?" }
+$launchUrl = if ($Url -match '(^|[?&])print=direct(&|$)') { $Url } else { "$Url${separator}print=direct" }
 Start-Process -FilePath $chrome -ArgumentList @(
   "--kiosk-printing",
   "--no-first-run",
   "--no-default-browser-check",
-  "--app=$Url",
+  "--app=$launchUrl",
   "--user-data-dir=$profile"
 )

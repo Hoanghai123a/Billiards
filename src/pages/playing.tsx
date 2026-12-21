@@ -220,6 +220,8 @@ export default function PlayingPage() {
   const isBillingPaused = Boolean(bill?.billingPaused);
   const canEdit = isOpen && !isBillingPaused && canOperateBill;
   const canAddItems = canEdit || (isOpen && !isBillingPaused && bill?.customer === user?.id);
+  const canViewBill = Boolean(user && bill && (canOperateBill || bill.customer === user.id || sessionSummary?.bills.some((item) => item.customer === user.id)));
+  const canPrintBill = bill?.status === "paid" && canViewBill;
   const hasHourlyItem = Boolean(bill?.items.some((item) => item.billingUnit === "hour"));
   const hasHourlyCartItem = cartItems.some((item) => item.billingUnit === "hour");
   const isWalletPending = bill?.status === "wallet_pending" || Boolean(isStopped && bill?.paymentRequested);
@@ -519,8 +521,8 @@ export default function PlayingPage() {
       const result = await tableBillingService.transferTable(bill.id, transferTableId);
       const oldLightTable = Number(bill.tableName.match(/\d+/)?.[0]);
       const newLightTable = Number(result.bill.tableName.match(/\d+/)?.[0]);
-      if (oldLightTable >= 1 && oldLightTable <= 4) lightService.setTable(oldLightTable, false).catch(() => {});
-      if (newLightTable >= 1 && newLightTable <= 4) lightService.setTable(newLightTable, true).catch((error) => openSnackbar({ text: `Không thể bật đèn Bàn ${newLightTable}: ${errorMessage(error)}`, type: "warning" }));
+      if (oldLightTable >= 1 && oldLightTable <= 7) lightService.setTable(oldLightTable, false).catch(() => {});
+      if (newLightTable >= 1 && newLightTable <= 7) lightService.setTable(newLightTable, true).catch((error) => openSnackbar({ text: `Không thể bật đèn Bàn ${newLightTable}: ${errorMessage(error)}`, type: "warning" }));
       setTransferOpen(false);
       setOperationsOpen(false);
       setTransferTableId("");
@@ -626,7 +628,7 @@ export default function PlayingPage() {
       const result = await tableBillingService.payManual(bill.id, method, method === "cash" ? cashReceived : undefined, appliedPaymentDiscount, isAdmin && paymentDiscountEnabled ? paymentDiscountNoteInput.trim() : "");
       const paidBill = { ...result.bill, tableName: bill.tableName };
       const lightTable = Number(bill.tableName.match(/\d+/)?.[0]);
-      if (lightTable >= 1 && lightTable <= 4) lightService.setTable(lightTable, false).catch((error) => openSnackbar({ text: `Không thể tắt đèn Bàn ${lightTable}: ${errorMessage(error)}`, type: "warning" }));
+      if (lightTable >= 1 && lightTable <= 7) lightService.setTable(lightTable, false).catch((error) => openSnackbar({ text: `Không thể tắt đèn Bàn ${lightTable}: ${errorMessage(error)}`, type: "warning" }));
       setBill(paidBill);
       setPaymentSuccess(paidBill);
       void prepareLuckySpin(paidBill.id);
@@ -769,7 +771,7 @@ export default function PlayingPage() {
 
         {paymentDone && <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">Khuyến mại đã dùng {money(paymentDone.promoUsed || 0)}, tài khoản chính đã dùng {money(paymentDone.mainUsed || 0)}.</div>}
          {isWalletPending && canOperateBill && <div className="grid grid-cols-2 gap-2"><button disabled={busy} onClick={() => openPendingPaymentSheet(bill.paymentMethod === "wallet" ? "wallet" : "transfer")} className="min-h-11 rounded-lg bg-emerald-700 px-3 text-sm font-semibold text-white disabled:opacity-50">{bill.paymentMethod === "wallet" ? "Duyệt trừ ví" : "Xác nhận chuyển khoản"}</button><button disabled={busy} onClick={openCashPaymentSheet} className="min-h-11 rounded-lg border border-slate-300 px-3 text-sm font-semibold text-slate-700 disabled:opacity-50">Ghi nhận tiền mặt</button></div>}
-        {bill.status === "paid" && canOperateBill && <div className="grid grid-cols-2 gap-2"><button disabled={busy} onClick={() => setPrintTarget({ type: "bill", billId: bill.id })} className="flex min-h-11 items-center justify-center gap-2 rounded-lg border border-emerald-300 bg-emerald-50 px-3 text-sm font-semibold text-emerald-800"><Icon icon="zi-print" />In bill</button>{sessionSummary && sessionSummary.bills.length > 1 && <button disabled={busy} onClick={() => setPrintTarget({ type: "session", summary: sessionSummary })} className="flex min-h-11 items-center justify-center gap-2 rounded-lg border border-sky-300 bg-sky-50 px-3 text-sm font-semibold text-sky-800"><Icon icon="zi-print" />In bill tổng</button>}</div>}
+         {canPrintBill && <div className={`grid gap-2 ${sessionSummary && sessionSummary.bills.length > 1 ? "grid-cols-2" : "grid-cols-1"}`}><button disabled={busy} onClick={() => setPrintTarget({ type: "bill", billId: bill.id })} className="flex min-h-11 items-center justify-center gap-2 rounded-lg border border-emerald-300 bg-emerald-50 px-3 text-sm font-semibold text-emerald-800"><Icon icon="zi-print" />In bill</button>{sessionSummary && sessionSummary.bills.length > 1 && <button disabled={busy} onClick={() => setPrintTarget({ type: "session", summary: sessionSummary })} className="flex min-h-11 items-center justify-center gap-2 rounded-lg border border-sky-300 bg-sky-50 px-3 text-sm font-semibold text-sky-800"><Icon icon="zi-print" />In bill tổng</button>}</div>}
         <div className="space-y-2 border-t border-slate-200 pt-3"><div className="flex items-center justify-between text-sm"><span className="text-slate-600">Tổng tiền trước giảm</span><span className="text-slate-800">{money(bill.grossAmount)}</span></div><div className="flex items-center justify-between text-sm"><span className="text-slate-600">Tiền giảm</span><span className="font-medium text-emerald-800">-{money(bill.discountAmount)}</span></div><div className="flex items-center justify-between"><Text size="small" className="font-semibold text-slate-900">Cần trả</Text><Text.Title size="small" className="text-rose-700">{money(bill.totalAmount)}</Text.Title></div></div>
       </div> : <div className="space-y-5">
         <label className="relative block"><span className="sr-only">Tìm mặt hàng</span><Icon icon="zi-search" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" /><input type="search" value={productQuery} onChange={(event) => setProductQuery(event.target.value)} placeholder="Tìm mặt hàng" className="min-h-11 w-full rounded-lg border border-slate-300 bg-white py-2 pl-10 pr-3 text-base text-slate-900 placeholder:text-slate-400" /></label>

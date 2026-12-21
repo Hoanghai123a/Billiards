@@ -8,9 +8,12 @@ import "@/css/app.scss";
 // React core
 import React from "react";
 import { createRoot } from "react-dom/client";
+import { getPrintMode } from "@/utils/print-mode";
 
 // Mount the app
 import Layout from "@/components/layout";
+
+getPrintMode();
 
 const root = createRoot(document.getElementById("app")!);
 root.render(React.createElement(Layout));
