@@ -14,15 +14,14 @@ const proxyPrefix = "/api/public/pb";
 const tuyaBaseUrl = process.env.TUYA_API_BASE_URL || "https://openapi-sg.iotbing.com";
 const tuyaClientId = process.env.TUYA_CLIENT_ID || "";
 const tuyaClientSecret = process.env.TUYA_CLIENT_SECRET || "";
-const tuyaDeviceId = process.env.TUYA_DEVICE_ID || "";
-const tuyaDeviceId2 = process.env.TUYA_DEVICE_ID_SWITCH_2 || "";
 const tuyaRequest = createTuyaClient({ baseUrl: tuyaBaseUrl, clientId: tuyaClientId, secret: tuyaClientSecret });
-const tuyaTableMap = {
-  1: { deviceId: tuyaDeviceId, code: "switch_1" }, 2: { deviceId: tuyaDeviceId, code: "switch_2" },
-  3: { deviceId: tuyaDeviceId, code: "switch_3" }, 4: { deviceId: tuyaDeviceId, code: "switch_4" },
-  5: { deviceId: tuyaDeviceId2, code: "switch_1" }, 6: { deviceId: tuyaDeviceId2, code: "switch_2" },
-  7: { deviceId: tuyaDeviceId2, code: "switch_3" },
-};
+const tuyaDeviceIds = Object.entries(process.env)
+  .filter(([key, value]) => (key === "TUYA_DEVICE_ID" || /^TUYA_DEVICE_ID_SWITCH_\d+$/.test(key)) && value)
+  .sort(([a], [b]) => (a === "TUYA_DEVICE_ID" ? 0 : Number(a.match(/\d+$/)?.[0] || 1)) - (b === "TUYA_DEVICE_ID" ? 0 : Number(b.match(/\d+$/)?.[0] || 1)))
+  .map(([, value]) => value);
+const tuyaTableMap = Object.fromEntries(tuyaDeviceIds.flatMap((deviceId, deviceIndex) =>
+  [1, 2, 3, 4].map((channel) => [deviceIndex * 4 + channel, { deviceId, code: `switch_${channel}` }])
+));
 
 const contentTypes = {
   ".css": "text/css; charset=utf-8",
