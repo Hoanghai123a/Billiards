@@ -424,6 +424,7 @@ export interface TableBillingReport {
   categories: string[];
   page: number;
   hasMore: boolean;
+  lightReport?: { measuredFrom: string; total: { lightMinutes: number; sessionMinutes: number; differenceMinutes: number; onCount: number; offCount: number }; tables: { tableName: string; lightMinutes: number; sessionMinutes: number; differenceMinutes: number; onCount: number; offCount: number; hasLog: boolean }[] };
 }
 
 export interface TableBillProductHistoryItem {

@@ -457,6 +457,45 @@ routerAdd("GET", "/api/table-billing/report", (c) => {
     }
   }
   const start = (page - 1) * pageSize;
+  const lightEvents = $app.findRecordsByFilter(
+    "table_bill_events",
+    "store = {:store} && category = 'action' && (event_type = 'light_on' || event_type = 'light_off') && happened_at >= {:from} && happened_at < {:to}",
+    "happened_at",
+    -1,
+    0,
+    { store, from: fromDb, to: toDb },
+  );
+  const lightByTable = {};
+  for (const event of lightEvents) {
+    const tableName = String(event.get("table_name") || "Bàn");
+    lightByTable[tableName] = lightByTable[tableName] || [];
+    lightByTable[tableName].push({ on: event.get("event_type") === "light_on", at: new Date(event.get("happened_at")).getTime() });
+  }
+  const billRecords = $app.findRecordsByFilter("table_bills", "store = {:store} && started_at < {:to} && (stopped_at = '' || stopped_at >= {:from} || paid_at >= {:from})", "started_at", -1, 0, { store, from: fromDb, to: toDb });
+  const sessionByTable = {};
+  for (const bill of billRecords) {
+    const tableName = String(bill.get("table_name") || "Bàn");
+    const startAt = Math.max(fromDate.getTime(), new Date(bill.get("started_at")).getTime());
+    const endValue = bill.get("stopped_at") || bill.get("paid_at") || toDb;
+    const endAt = Math.min(toDate.getTime(), new Date(endValue).getTime());
+    if (endAt > startAt) sessionByTable[tableName] = (sessionByTable[tableName] || 0) + endAt - startAt;
+  }
+  const lightTableNames = new Set([...Object.keys(lightByTable), ...Object.keys(sessionByTable)]);
+  const lightReportRows = [];
+  for (const tableName of lightTableNames) {
+    const events = lightByTable[tableName] || [];
+    let onAt = null;
+    let lightMs = 0;
+    for (const event of events) {
+      if (event.on) onAt = event.at;
+      else if (onAt !== null) { lightMs += Math.max(0, Math.min(event.at, toDate.getTime()) - Math.max(onAt, fromDate.getTime())); onAt = null; }
+    }
+    if (onAt !== null) lightMs += Math.max(0, toDate.getTime() - Math.max(onAt, fromDate.getTime()));
+    const sessionMs = sessionByTable[tableName] || 0;
+    lightReportRows.push({ tableName, lightMinutes: Math.round(lightMs / 60000), sessionMinutes: Math.round(sessionMs / 60000), differenceMinutes: Math.round((lightMs - sessionMs) / 60000), onCount: events.filter((event) => event.on).length, offCount: events.filter((event) => !event.on).length, hasLog: events.length > 0 });
+  }
+  lightReportRows.sort((a, b) => a.tableName.localeCompare(b.tableName, "vi", { numeric: true }));
+  const lightTotal = lightReportRows.reduce((total, row) => ({ lightMinutes: total.lightMinutes + row.lightMinutes, sessionMinutes: total.sessionMinutes + row.sessionMinutes, differenceMinutes: total.differenceMinutes + row.differenceMinutes, onCount: total.onCount + row.onCount, offCount: total.offCount + row.offCount }), { lightMinutes: 0, sessionMinutes: 0, differenceMinutes: 0, onCount: 0, offCount: 0 });
   return c.json(200, {
     from,
     to,
@@ -490,7 +529,26 @@ routerAdd("GET", "/api/table-billing/report", (c) => {
     categories,
     page,
     hasMore: start + pageSize < payments.length,
+    lightReport: { measuredFrom: lightEvents.length ? lightEvents[0].get("happened_at") : "", total: lightTotal, tables: lightReportRows },
   });
+});
+
+routerAdd("POST", "/api/table-billing/light-event", (c) => {
+  const info = c.requestInfo();
+  const auth = info.auth || c.auth;
+  if (!auth) throw new UnauthorizedError("Cần đăng nhập");
+  const store = String(auth.get("store") || "");
+  const body = info.body || {};
+  const tableName = String(body.tableName || "").trim().slice(0, 100);
+  const action = String(body.action || "");
+  if (!store || !tableName || !["on", "off"].includes(action)) throw new BadRequestError("Nhật ký đèn không hợp lệ");
+  const event = new Record($app.findCollectionByNameOrId("table_bill_events"));
+  event.set("store", store); event.set("bill_id", "light"); event.set("table_name", tableName);
+  event.set("category", "action"); event.set("event_type", action === "on" ? "light_on" : "light_off");
+  event.set("title", `${action === "on" ? "Bật" : "Tắt"} đèn ${tableName}`);
+  event.set("actor_id", auth.id); event.set("actor_name", auth.get("fullname") || auth.get("username") || "Không rõ"); event.set("actor_role", auth.get("role") || "");
+  event.set("details", JSON.stringify({ source: "tuya" })); event.set("happened_at", new Date().toISOString()); $app.save(event);
+  return c.json(200, { ok: true, id: event.id });
 });
 
 routerAdd("GET", "/api/admin/table-billing/report-settings", (c) => {

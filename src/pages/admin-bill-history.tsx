@@ -3,7 +3,7 @@ import { Icon, Page, Spinner, Text, useSnackbar } from "zmp-ui";
 import { useNavigate } from "react-router-dom";
 
 import { staffAdminService, tableBillHistoryService, tableBillingService } from "@/api/services";
-import type { StaffAccount, TableBillHistoryEvent } from "@/api/pocketbase";
+import type { StaffAccount, TableBill, TableBillHistoryEvent } from "@/api/pocketbase";
 import { useAuth } from "@/contexts/AuthContext";
 import { submitBillPrint, type BillPrintTarget } from "@/components/bill-print-dialog";
 import { formatVietnamDate, formatVietnamDateTime } from "@/utils/format";
@@ -45,6 +45,10 @@ export default function AdminBillHistoryPage() {
   const [actionFilter, setActionFilter] = useState<"" | "adjustments" | "discounts">("");
   const [actorId, setActorId] = useState("");
   const [staff, setStaff] = useState<StaffAccount[]>([]);
+  const [selectedBillId, setSelectedBillId] = useState("");
+  const [selectedBill, setSelectedBill] = useState<TableBill | null>(null);
+  const [billLoading, setBillLoading] = useState(false);
+  const [billError, setBillError] = useState("");
 
   const printBillNow = async (target: BillPrintTarget) => {
     try {
@@ -54,6 +58,35 @@ export default function AdminBillHistoryPage() {
       openSnackbar({ text: messageOf(error), type: "error", position: "top" });
     }
   };
+
+  const closeBill = () => {
+    setSelectedBillId("");
+    setSelectedBill(null);
+    setBillError("");
+  };
+
+  const openBill = async (billId: string) => {
+    setSelectedBillId(billId);
+    setSelectedBill(null);
+    setBillError("");
+    setBillLoading(true);
+    try {
+      setSelectedBill(await tableBillingService.getDetail(billId));
+    } catch (error) {
+      setBillError(messageOf(error));
+    } finally {
+      setBillLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!selectedBillId) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") closeBill();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [selectedBillId]);
 
   const load = async (nextPage = 1) => {
     if (nextPage === 1) setLoading(true);
@@ -116,10 +149,28 @@ export default function AdminBillHistoryPage() {
         {Object.entries(grouped).map(([date, dayEvents]) => <section key={date} className="space-y-2"><Text size="small" className="font-semibold text-slate-600">{date}</Text><div className="divide-y divide-slate-200 rounded-lg border border-slate-200 bg-white">{dayEvents.map((event) => <article key={event.id} className="flex gap-3 px-3 py-3">
           <div className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${event.category === "payment" ? "bg-emerald-100 text-emerald-700" : "bg-sky-100 text-sky-700"}`}><Icon icon={event.category === "payment" ? "zi-list-1" : "zi-edit"} /></div>
           <div className="min-w-0 flex-1"><div className="flex items-start justify-between gap-2"><Text size="small" className="font-semibold text-slate-900">{event.title}</Text>{event.amount > 0 && <Text size="small" className="shrink-0 font-semibold text-rose-700">{money(event.amount)}</Text>}</div><Text size="xSmall" className="mt-1 block text-slate-500">{event.tableName} · {dateTime(event.happenedAt)}</Text><Text size="xSmall" className="mt-1 block text-slate-600">{event.actorName}{event.actorRole ? ` · ${roleLabel[event.actorRole] || event.actorRole}` : ""}{event.paymentMethod ? ` · ${methodLabel[event.paymentMethod] || event.paymentMethod}` : ""}</Text>{eventSummary(event) && <Text size="xSmall" className="mt-1 block break-words whitespace-pre-wrap text-slate-500">{eventSummary(event)}</Text>}</div>
-          <div className="flex shrink-0 gap-1">{event.eventType === "payment_completed" && <button aria-label={`In bill ${event.tableName}`} title="In bill" onClick={() => void printBillNow({ type: "bill", billId: event.billId })} className="flex h-9 w-9 items-center justify-center rounded-lg text-emerald-700 hover:bg-emerald-50"><Icon icon="zi-print" /></button>}<button aria-label={`Mở bill ${event.tableName}`} title="Mở bill" onClick={() => navigate(`/bills/${event.billId}`)} className="flex h-9 w-9 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100"><Icon icon="zi-arrow-right" /></button></div>
+          <div className="flex shrink-0 gap-1">{event.eventType === "payment_completed" && <button aria-label={`In bill ${event.tableName}`} title="In bill" onClick={() => void printBillNow({ type: "bill", billId: event.billId })} className="flex h-9 w-9 items-center justify-center rounded-lg text-emerald-700 hover:bg-emerald-50"><Icon icon="zi-print" /></button>}<button aria-label={`Mở bill ${event.tableName}`} title="Mở bill" onClick={() => void openBill(event.billId)} className="flex h-9 w-9 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100"><Icon icon="zi-arrow-right" /></button></div>
         </article>)}</div></section>)}
         {hasMore && <button disabled={loadingMore} onClick={() => void load(page + 1)} className="flex min-h-11 w-full items-center justify-center gap-2 rounded-lg border border-slate-300 bg-white text-sm font-semibold text-slate-700 disabled:opacity-50">{loadingMore ? <Spinner /> : <Icon icon="zi-chevron-down" />}Xem thêm</button>}
       </div>}
     </main>
+    {selectedBillId && <div role="presentation" className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/50 p-0 sm:items-center sm:p-4" onMouseDown={(event) => { if (event.target === event.currentTarget) closeBill(); }}>
+      <section role="dialog" aria-modal="true" aria-labelledby="bill-history-dialog-title" className="max-h-[92vh] w-full max-w-lg overflow-hidden rounded-t-2xl bg-white shadow-2xl sm:rounded-2xl">
+        <header className="flex items-center gap-3 border-b border-slate-200 px-4 py-3">
+          <div className="min-w-0 flex-1"><Text.Title id="bill-history-dialog-title" size="small">Chi tiết bill</Text.Title>{selectedBill && <Text size="xSmall" className="text-slate-500">{selectedBill.tableName} · Bill {selectedBill.id}</Text>}</div>
+          <button type="button" aria-label="Đóng chi tiết bill" title="Đóng" onClick={closeBill} className="flex h-10 w-10 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100"><Icon icon="zi-close" /></button>
+        </header>
+        <div className="max-h-[calc(92vh-65px)] overflow-y-auto p-4">
+          {billLoading && <div className="flex justify-center py-10"><Spinner /></div>}
+          {!billLoading && billError && <div className="rounded-lg bg-rose-50 p-4 text-sm text-rose-700">{billError}</div>}
+          {!billLoading && !billError && selectedBill && <div className="space-y-4 text-sm text-slate-700">
+            <div className="grid grid-cols-2 gap-3 rounded-lg bg-slate-50 p-3"><div><span className="block text-xs text-slate-500">Trạng thái</span><strong>{selectedBill.status === "paid" ? "Đã thanh toán" : selectedBill.status === "cancelled" ? "Đã hủy" : selectedBill.status === "stopped" ? "Đã dừng" : "Đang mở"}</strong></div><div className="text-right"><span className="block text-xs text-slate-500">Phương thức</span><strong>{methodLabel[selectedBill.paymentMethod] || "Chưa xác định"}</strong></div></div>
+            <div className="divide-y divide-slate-100 rounded-lg border border-slate-200">{selectedBill.items.map((item) => <div key={item.id} className="flex items-start gap-3 px-3 py-3"><div className="min-w-0 flex-1"><strong className="block break-words text-slate-900">{item.name}</strong><span className="text-xs text-slate-500">{item.quantity} {item.unitLabel || (item.billingUnit === "hour" ? "giờ" : "lần")} × {money(item.unitPrice)}</span></div><strong className="shrink-0 text-slate-900">{money(item.lineTotal)}</strong></div>)}</div>
+            <div className="space-y-2 border-t border-slate-200 pt-3"><div className="flex justify-between"><span>Tạm tính</span><strong>{money(selectedBill.grossAmount)}</strong></div><div className="flex justify-between"><span>Giảm giá</span><strong className="text-rose-700">-{money(selectedBill.discountAmount)}</strong></div><div className="flex justify-between text-base font-bold text-slate-900"><span>Tổng thanh toán</span><span>{money(selectedBill.totalAmount)}</span></div></div>
+            {selectedBill.paidAt && <Text size="xSmall" className="block text-slate-500">Thanh toán lúc {dateTime(selectedBill.paidAt)}{selectedBill.paidByName ? ` · ${selectedBill.paidByName}` : ""}</Text>}
+          </div>}
+        </div>
+      </section>
+    </div>}
   </Page>;
 }

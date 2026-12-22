@@ -10,6 +10,12 @@ import AdminNav from "@/components/admin-nav";
 import { formatVietnamDateTime, fromVietnamDateTimeInput, toVietnamDateTimeInput } from "@/utils/format";
 
 const money = (value: number) => `${Math.round(Number(value || 0)).toLocaleString("vi-VN")}đ`;
+const duration = (minutes: number) => `${Math.floor(minutes / 60)} giờ ${minutes % 60} phút`;
+const emptyLightReport: NonNullable<TableBillingReport["lightReport"]> = {
+  measuredFrom: "",
+  total: { lightMinutes: 0, sessionMinutes: 0, differenceMinutes: 0, onCount: 0, offCount: 0 },
+  tables: [],
+};
 const dateTime = (value: string) => formatVietnamDateTime(value, { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
 const methodLabel: Record<string, string> = { cash: "Tiền mặt", transfer: "Chuyển khoản", wallet: "Ví" };
 const today = () => new Date(Date.now() + 7 * 60 * 60 * 1000).toISOString().slice(0, 10);
@@ -61,6 +67,10 @@ function downloadWorkbook(sheets: { name: string; rows: (string | number)[][]; n
   link.download = filename;
   link.click();
   URL.revokeObjectURL(url);
+}
+
+function LightReportSection({ report }: { report: NonNullable<TableBillingReport["lightReport"]> }) {
+  return <section className="space-y-2"><Text.Title size="small" className="text-slate-900">Thời gian bật đèn và sai lệch</Text.Title><div className="grid grid-cols-2 gap-3 sm:grid-cols-4"><div className="rounded-lg border border-slate-200 bg-white p-3"><Text size="xSmall" className="text-slate-500">Relay bật</Text><Text className="mt-1 block font-bold">{duration(report.total.lightMinutes)}</Text></div><div className="rounded-lg border border-slate-200 bg-white p-3"><Text size="xSmall" className="text-slate-500">Thời gian phiên</Text><Text className="mt-1 block font-bold">{duration(report.total.sessionMinutes)}</Text></div><div className="rounded-lg border border-slate-200 bg-white p-3"><Text size="xSmall" className="text-slate-500">Chênh lệch tổng</Text><Text className="mt-1 block font-bold text-amber-700">{report.total.differenceMinutes > 0 ? "+" : ""}{duration(Math.abs(report.total.differenceMinutes))}</Text></div><div className="rounded-lg border border-slate-200 bg-white p-3"><Text size="xSmall" className="text-slate-500">Lệnh bật / tắt</Text><Text className="mt-1 block font-bold">{report.total.onCount} / {report.total.offCount}</Text></div></div><div className="divide-y divide-slate-200 rounded-lg border border-slate-200 bg-white">{report.tables.length ? report.tables.map((table) => <article key={table.tableName} className="flex items-center justify-between gap-3 px-3 py-3"><div className="min-w-0"><Text size="small" className="font-semibold text-slate-900">{table.tableName}</Text><Text size="xSmall" className="mt-1 block text-slate-500">Relay {duration(table.lightMinutes)} · Phiên {duration(table.sessionMinutes)} · Bật/tắt {table.onCount}/{table.offCount}</Text>{!table.hasLog && <Text size="xxSmall" className="mt-1 block text-amber-700">Chưa có nhật ký relay</Text>}</div><Text size="small" className="shrink-0 font-bold text-amber-700">{table.differenceMinutes > 0 ? "+" : ""}{duration(Math.abs(table.differenceMinutes))}</Text></article>) : <div className="p-5 text-sm text-slate-500">Chưa có nhật ký bật/tắt đèn.</div>}</div></section>;
 }
 
 function messageOf(error: any) {
@@ -274,6 +284,7 @@ export default function AdminReportsPage() {
         <button type="submit" disabled={loading} className="flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-emerald-700 px-4 text-sm font-semibold text-white disabled:opacity-60">{loading && <Spinner />}Xem báo cáo</button>
       </form>
       </Box></Sheet>
+      <LightReportSection report={report?.lightReport || emptyLightReport} />
 
       {loading ? <div className="flex justify-center py-12"><Spinner /></div> : !report ? <div className="rounded-lg border border-dashed border-slate-300 bg-white p-8 text-center text-sm text-slate-500">Chưa có dữ liệu báo cáo.</div> : <><section className="grid grid-cols-2 gap-3 sm:grid-cols-4">{[["Tổng doanh thu", summary?.totalRevenue || 0, "col-span-2 bg-emerald-50 text-emerald-800"], ["Số hóa đơn", summary?.paidBills || 0, "bg-white text-slate-800"], ["Tiền mặt", summary?.cashAmount || 0, "bg-white text-slate-800"], ["Chuyển khoản", summary?.transferAmount || 0, "bg-white text-slate-800"], ["Ví", summary?.walletAmount || 0, "bg-white text-slate-800"]].map(([label, value, style]) => <div key={String(label)} className={`rounded-lg border border-slate-200 p-3 ${style}`}><Text size="xSmall" className="font-medium opacity-75">{label}</Text><Text className="mt-1 block text-lg font-bold">{label === "Số hóa đơn" ? value : money(Number(value))}</Text></div>)}</section>
         <section className="space-y-2"><Text.Title size="small" className="text-slate-900">Thống kê theo mặt hàng</Text.Title>{report.products.length === 0 ? <div className="rounded-lg border border-dashed border-slate-300 bg-white p-5 text-sm text-slate-500">Chưa có dữ liệu mặt hàng.</div> : <><div className="divide-y divide-slate-200 rounded-lg border border-slate-200 bg-white">{report.products.slice(0, expandedLists.products ? report.products.length : 10).map((product) => <button type="button" key={product.productId || product.name} onClick={() => void openProductHistory(product)} className="flex w-full items-center justify-between gap-3 px-3 py-3 text-left"><div className="min-w-0"><Text size="small" className="font-semibold text-slate-900">{product.name}</Text><Text size="xSmall" className="mt-1 block text-slate-500">{product.quantity.toLocaleString("vi-VN")} {product.unitLabel} · {product.billCount} hóa đơn · Xem lịch sử</Text></div><Text size="small" className="shrink-0 font-bold text-emerald-700">{money(product.revenue)}</Text></button>)}</div>{report.products.length > 10 && <button type="button" onClick={() => setExpandedLists((current) => ({ ...current, products: !current.products }))} className="min-h-10 w-full text-sm font-semibold text-emerald-800">{expandedLists.products ? "Thu gọn" : `Xem thêm ${report.products.length - 10} mặt hàng`}</button>}</>}</section>

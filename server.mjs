@@ -84,6 +84,10 @@ async function handleTuya(request, response, url) {
   if (request.method !== "POST") return sendJson(response, 405, { message: "Phương thức không được hỗ trợ" });
   try {
     await tuyaRequest(`/v1.0/iot-03/devices/${encodeURIComponent(tableConfig.deviceId)}/commands`, "POST", JSON.stringify({ commands: [{ code: tableConfig.code, value: action === "on" }] }));
+    const auth = request.headers.authorization;
+    try {
+      await fetch(new URL("/api/table-billing/light-event", pbUrl), { method: "POST", headers: { Authorization: auth, "Content-Type": "application/json" }, body: JSON.stringify({ tableName: `Bàn ${table}`, action }) });
+    } catch (error) { console.warn("Không ghi được nhật ký đèn:", error instanceof Error ? error.message : error); }
     return sendJson(response, 200, { ok: true, table, action });
   } catch (error) { return sendJson(response, 502, { message: error instanceof Error ? error.message : "Không điều khiển được đèn" }); }
 }
