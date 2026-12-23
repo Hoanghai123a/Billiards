@@ -5,6 +5,7 @@ import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-route
 import TabBar from "./taskbar";
 import { AuthProvider, useAuth } from "@/contexts/AuthContext";
 import { StaffQueueProvider } from "@/contexts/StaffQueueContext";
+import KeyboardViewport from "@/components/keyboard-viewport";
 
 const HomePage = lazy(() => import("@/pages/index"));
 const AccountPage = lazy(() => import("@/pages/account"));
@@ -166,6 +167,7 @@ const Layout = () => {
     <AppErrorBoundary>
       <BrowserRouter>
         <SnackbarProvider>
+          <KeyboardViewport />
           <AuthProvider>
             <StaffQueueProvider>
               <AppRoutes />

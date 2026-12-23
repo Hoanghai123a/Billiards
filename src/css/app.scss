@@ -23,6 +23,12 @@ body,
   min-height: 100%;
 }
 
+html {
+  --app-viewport-height: 100vh;
+  --app-viewport-width: 100vw;
+  --keyboard-inset: 0px;
+}
+
 html,
 body {
   color-scheme: light;
@@ -145,6 +151,27 @@ textarea::placeholder {
 .zaui-page {
   box-sizing: border-box;
   min-height: 100vh;
+}
+
+/* visualViewport keeps forms above the native keyboard without per-page offsets. */
+.keyboard-open,
+.keyboard-open body,
+.keyboard-open #app {
+  min-height: var(--app-viewport-height);
+}
+
+.keyboard-open .zaui-page {
+  min-height: var(--app-viewport-height);
+}
+
+.keyboard-open .zaui-sheet-content,
+.keyboard-open .zaui-modal-content,
+.keyboard-open [role="dialog"] {
+  max-height: calc(var(--app-viewport-height) - 12px) !important;
+}
+
+.keyboard-open .zaui-sheet-content {
+  padding-bottom: max(24px, calc(var(--keyboard-inset) + env(safe-area-inset-bottom, 0px))) !important;
 }
 
 .has-bottom-tabbar .zaui-page {
