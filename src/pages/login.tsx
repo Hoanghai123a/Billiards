@@ -18,7 +18,7 @@ function RequiredMark() {
 }
 
 export default function LoginPage() {
-  const { loginWithPassword, register, isLoading, error, clearError, isAuthenticated } = useAuth();
+  const { loginWithPassword, register, isLoading, error, clearError, isAuthenticated, user } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const [mode, setMode] = useState<'login' | 'register'>('login');
@@ -43,9 +43,12 @@ export default function LoginPage() {
   useEffect(() => {
     if (isAuthenticated) {
       const returnTo = (location.state as { from?: { pathname?: string; search?: string; hash?: string } } | null)?.from;
-      navigate(returnTo?.pathname ? `${returnTo.pathname}${returnTo.search || ''}${returnTo.hash || ''}` : '/', { replace: true });
+      const destination = user?.role === 'print_station'
+        ? '/print-station'
+        : returnTo?.pathname ? `${returnTo.pathname}${returnTo.search || ''}${returnTo.hash || ''}` : '/';
+      navigate(destination, { replace: true });
     }
-  }, [isAuthenticated, location.state, navigate]);
+  }, [isAuthenticated, location.state, navigate, user?.role]);
 
   useEffect(() => {
     return () => clearError();

@@ -6,6 +6,7 @@ import { combineSessionBills } from "@/utils/session-bill";
 const money = (value: number) => `${Math.round(Number(value || 0)).toLocaleString("vi-VN")}đ`;
 const escapeHtml = (value: unknown) => String(value ?? "").replace(/[&<>'"]/g, (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "'": "&#39;", '"': "&quot;" }[character] || character));
 const method = (value: TableBill["paymentMethod"]) => ({ cash: "Tiền mặt", transfer: "Chuyển khoản", wallet: "Ví" }[value] || "Chưa xác định");
+type PrintAgentWindow = Window & { h2PrintAgent?: { printHtml: (html: string) => Promise<boolean> } };
 
 export async function openBillPrint(bill: TableBill, storeName: string | null, options: { waitUntilPrinted?: boolean } = {}) {
   let qrCodeImage = "";
@@ -48,6 +49,18 @@ export async function openBillPrint(bill: TableBill, storeName: string | null, o
   }) : null;
   frame.onload = () => {
     try {
+      const agent = (window as PrintAgentWindow).h2PrintAgent;
+      if (agent) {
+        void agent.printHtml(printDocument.documentElement.outerHTML).then(() => {
+          if (printTimeout !== undefined) window.clearTimeout(printTimeout);
+          frame.remove();
+          resolveAfterPrint?.(true);
+        }).catch((error) => {
+          frame.remove();
+          rejectAfterPrint?.(error instanceof Error ? error : new Error("Không thể gửi lệnh đến máy in."));
+        });
+        return;
+      }
       printWindow.focus();
       printWindow.print();
     } catch (error) {
@@ -102,6 +115,18 @@ export async function openSessionBillPrint(summary: TableBillSessionSummary, sto
   }) : null;
   frame.onload = () => {
     try {
+      const agent = (window as PrintAgentWindow).h2PrintAgent;
+      if (agent) {
+        void agent.printHtml(printDocument.documentElement.outerHTML).then(() => {
+          if (printTimeout !== undefined) window.clearTimeout(printTimeout);
+          frame.remove();
+          resolveAfterPrint?.(true);
+        }).catch((error) => {
+          frame.remove();
+          rejectAfterPrint?.(error instanceof Error ? error : new Error("Không thể gửi lệnh đến máy in."));
+        });
+        return;
+      }
       printWindow.focus();
       printWindow.print();
     } catch (error) {

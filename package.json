@@ -2,6 +2,7 @@
   "name": "bida-app",
   "private": true,
   "version": "1.0.0",
+  "main": "print-agent/main.cjs",
   "description": "H2 Billiards Web App",
   "repository": "",
   "license": "UNLICENSED",
@@ -9,7 +10,8 @@
     "start": "node --env-file=.env server.mjs",
     "dev": "vite --host 0.0.0.0",
     "build": "vite build",
-    "preview": "node --env-file=.env server.mjs"
+    "preview": "node --env-file=.env server.mjs",
+    "build:print-agent": "electron-builder --config electron-builder.yml"
   },
   "browserslist": [
     "Android >= 5",
@@ -35,6 +37,8 @@
     "@vitejs/plugin-react": "^4.3.1",
     "autoprefixer": "^10.4.19",
     "cross-env": "^7.0.3",
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
     "postcss": "^8.4.38",
     "postcss-cli": "^8.3.1",
     "postcss-preset-env": "^6.7.0",

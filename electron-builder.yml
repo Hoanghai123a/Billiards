@@ -1,0 +1,16 @@
+appId: vn.h2billiards.printagent
+productName: H2 Billiards Print Agent
+directories:
+  output: release
+files:
+  - print-agent/**
+  - package.json
+asar: true
+win:
+  target:
+    - nsis
+  artifactName: H2-Billiards-Print-Agent-${version}.${ext}
+nsis:
+  oneClick: true
+  perMachine: false
+  runAfterFinish: true
