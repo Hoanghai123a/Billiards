@@ -39,13 +39,7 @@ www/
 dist/
 release/
 
-# PocketBase: only migration source is allowed in future commits.
-# Existing tracked files remain available to the deployed backend.
-/pocketbase/*
-!/pocketbase/pb_migrations/
-!/pocketbase/pb_migrations/**
-
-# PocketBase runtime and local artifacts
+# PocketBase backend source stays versioned. Ignore runtime data and generated snapshots.
 /pb_data/
 pocketbase/pb_data/
 pocketbase/backups/
@@ -54,6 +48,8 @@ pocketbase/*.exe
 pocketbase/*.log
 pocketbase/*.pid
 pocketbase/test_*.txt
+pocketbase/pb_schema_import_*.json
+pocketbase/pb_schema_web_username.json
 
 pocketbase/pb_data-before-restore/
 pocketbase/pb_data-old/
