@@ -37,6 +37,13 @@ Thumbs.db
 # Production build
 www/
 dist/
+release/
+
+# PocketBase: only migration source is allowed in future commits.
+# Existing tracked files remain available to the deployed backend.
+/pocketbase/*
+!/pocketbase/pb_migrations/
+!/pocketbase/pb_migrations/**
 
 # PocketBase runtime and local artifacts
 /pb_data/
