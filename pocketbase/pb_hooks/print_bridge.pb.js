@@ -87,15 +87,22 @@ routerAdd("POST", "/api/print-bridge/action", (c) => {
     const billId = String(input.billId || "").trim()
     const printType = String(input.printType || "bill")
     const requestId = String(input.requestId || "").trim().slice(0, 120)
-    if (!billId || !["bill", "session"].includes(printType) || !/^[A-Za-z0-9._:-]{8,120}$/.test(requestId))
+    const printPayload = String(input.printPayload || "")
+    if (!["bill", "session", "inventory"].includes(printType) || (printType !== "inventory" && !billId) || printPayload.length > 600000 || !/^[A-Za-z0-9._:-]{8,120}$/.test(requestId))
       throw printBridgeError("Thông tin lệnh in không hợp lệ")
 
-    const bill = $app.findRecordById("table_bills", billId)
-    if (String(bill.get("store") || "") !== store)
-      throw new ForbiddenError("Hóa đơn khác cửa hàng")
-    if (String(bill.get("status") || "") !== "paid")
-      throw printBridgeError("Chỉ gửi in hóa đơn đã thanh toán")
-    printBridgeRequireRequester($app, auth, bill)
+    let bill = null
+    if (printType === "inventory") {
+      if (!["admin", "staff"].includes(String(auth.get("role") || ""))) throw new ForbiddenError("Chỉ nhân viên cửa hàng được in tồn kho")
+      if (!printPayload) throw printBridgeError("Thiếu nội dung danh sách tồn kho")
+    } else {
+      bill = $app.findRecordById("table_bills", billId)
+      if (String(bill.get("store") || "") !== store)
+        throw new ForbiddenError("Hóa đơn khác cửa hàng")
+      if (String(bill.get("status") || "") !== "paid")
+        throw printBridgeError("Chỉ gửi in hóa đơn đã thanh toán")
+      printBridgeRequireRequester($app, auth, bill)
+    }
 
     let queuedJob = null
     let reused = false
@@ -134,6 +141,7 @@ routerAdd("POST", "/api/print-bridge/action", (c) => {
       job.set("store", store)
       job.set("bill_id", billId)
       job.set("print_type", printType)
+      job.set("print_payload", printPayload)
       job.set("status", "queued")
       job.set("request_id", requestId)
       job.set("requested_by", auth.id)
@@ -217,6 +225,11 @@ routerAdd("POST", "/api/print-bridge/action", (c) => {
         job.set("printed_at", new Date().toISOString())
         job.set("last_error", "")
         const billId = String(job.get("bill_id") || "")
+        if (String(job.get("print_type") || "") === "inventory") {
+          txApp.save(job)
+          updatedJob = printBridgeRecordData(job)
+          return
+        }
         const bill = txApp.findRecordById("table_bills", billId)
         if (bill.get("status") !== "paid") throw new BadRequestError("Hóa đơn không còn ở trạng thái đã thanh toán")
         const prior = txApp.findRecordsByFilter(
@@ -260,9 +273,13 @@ routerAdd("POST", "/api/print-bridge/action", (c) => {
     if (String(job.get("store") || "") !== store) throw new ForbiddenError("Lệnh in khác cửa hàng")
     printBridgeRequireJobViewer(auth, job)
     if (String(job.get("status") || "") !== "failed") throw new BadRequestError("Chỉ thử lại lệnh in bị lỗi")
-    const bill = $app.findRecordById("table_bills", String(job.get("bill_id") || ""))
-    if (String(bill.get("store") || "") !== store || String(bill.get("status") || "") !== "paid")
-      throw new BadRequestError("Hóa đơn không còn đủ điều kiện để in")
+    if (String(job.get("print_type") || "") === "inventory") {
+      if (!job.getString("print_payload")) throw new BadRequestError("Danh sách tồn kho không còn dữ liệu để in")
+    } else {
+      const bill = $app.findRecordById("table_bills", String(job.get("bill_id") || ""))
+      if (String(bill.get("store") || "") !== store || String(bill.get("status") || "") !== "paid")
+        throw new BadRequestError("Hóa đơn không còn đủ điều kiện để in")
+    }
     job.set("status", "queued")
     job.set("claimed_by", "")
     job.set("claimed_at", "")

@@ -479,6 +479,12 @@ export const printBridgeService = {
       body: { action: 'enqueue', ...input },
     });
   },
+  async enqueueInventory(html: string, requestId: string) {
+    return pb.send<{ ok: boolean; job: PrintJob; reused: boolean; stationOnline: boolean }>('/api/print-bridge/action', {
+      method: 'POST',
+      body: { action: 'enqueue', printType: 'inventory', requestId, printPayload: html },
+    });
+  },
   async claim(stationId: string) {
     return pb.send<{ ok: boolean; job: PrintJob | null }>('/api/print-bridge/action', {
       method: 'POST',
@@ -492,7 +498,7 @@ export const printBridgeService = {
     });
   },
   async getJobContent(jobId: string) {
-    return pb.send<{ ok: boolean; printType: 'bill'; bill: TableBill } | { ok: boolean; printType: 'session'; summary: TableBillSessionSummary }>('/api/table-billing/action', {
+    return pb.send<{ ok: boolean; printType: 'bill'; bill: TableBill } | { ok: boolean; printType: 'session'; summary: TableBillSessionSummary } | { ok: boolean; printType: 'inventory'; html: string }>('/api/table-billing/action', {
       method: 'POST',
       body: { action: 'print_job_detail', jobId },
     });

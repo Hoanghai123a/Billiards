@@ -402,7 +402,7 @@ export type PrintJobStatus = 'queued' | 'claimed' | 'printing' | 'printed' | 'fa
 export interface PrintJob {
   id: string;
   billId: string;
-  printType: 'bill' | 'session';
+  printType: 'bill' | 'session' | 'inventory';
   status: PrintJobStatus;
   attempts: number;
   lastError: string;

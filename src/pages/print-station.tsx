@@ -62,7 +62,11 @@ export default function PrintStationPage() {
           await printBridgeService.update(claimed.id, "printing");
           const content = await printBridgeService.getJobContent(claimed.id);
           let printed = false;
-          if (content.printType === "bill") {
+          if (content.printType === "inventory") {
+            const agent = (window as Window & { h2PrintAgent?: { printHtml: (html: string) => Promise<boolean> } }).h2PrintAgent;
+            if (!agent) throw new Error("Print Agent chưa sẵn sàng.");
+            printed = await agent.printHtml(content.html);
+          } else if (content.printType === "bill") {
             printed = await openBillPrint(content.bill, storeNameRef.current, { waitUntilPrinted: true });
           } else {
             printed = await openSessionBillPrint(content.summary, storeNameRef.current, { waitUntilPrinted: true });

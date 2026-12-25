@@ -57,8 +57,16 @@ ipcMain.handle('print-html', async (_event, html) => {
   if (printWindow && !printWindow.isDestroyed()) printWindow.destroy();
   printWindow = new BrowserWindow({ show: false, webPreferences: { sandbox: true } });
   await printWindow.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`);
+  await printWindow.webContents.executeJavaScript('document.fonts && document.fonts.ready ? document.fonts.ready : Promise.resolve()');
+  await new Promise((resolve) => setTimeout(resolve, 150));
   return new Promise((resolve, reject) => {
-    printWindow.webContents.print({ silent: true, printBackground: true, deviceName: '' }, (success, reason) => {
+    printWindow.webContents.print({
+      silent: true,
+      printBackground: true,
+      color: false,
+      margins: { marginType: 'none' },
+      pageSize: { width: 58000, height: 200000 },
+    }, (success, reason) => {
       if (printWindow && !printWindow.isDestroyed()) printWindow.destroy();
       printWindow = null;
       if (success) resolve(true);

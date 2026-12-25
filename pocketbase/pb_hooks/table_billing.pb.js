@@ -2405,6 +2405,8 @@ routerAdd("POST", "/api/table-billing/action", (c) => {
       throw new ForbiddenError("Lệnh in không được giao cho trạm này");
     const bill = findStoreBill($app, String(job.get("bill_id") || ""));
     if (bill.get("status") !== "paid") throw new BadRequestError("Chỉ lấy dữ liệu hóa đơn đã thanh toán");
+    if (job.get("print_type") === "inventory")
+      return c.json(200, { ok: true, printType: "inventory", html: String(job.get("print_payload") || "") });
     if (job.get("print_type") !== "session")
       return c.json(200, { ok: true, printType: "bill", bill: detail($app, bill) });
     const bills = sessionBills($app, bill).map((item) => detail($app, item));

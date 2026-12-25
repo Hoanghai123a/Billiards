@@ -4,7 +4,7 @@ import type { FormEvent } from "react";
 import { Navigate, useNavigate } from "react-router-dom";
 import { strToU8, zipSync } from "fflate";
 
-import { inventoryService } from "@/api/services";
+import { inventoryService, printBridgeService } from "@/api/services";
 import type { InventoryItem, InventoryMovement } from "@/api/pocketbase";
 import AdminNav from "@/components/admin-nav";
 import { useAuth } from "@/contexts/AuthContext";
@@ -34,6 +34,7 @@ const htmlEscape = (value: string | number) =>
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;")
     .replace(/'/g, "&#39;");
+const newRequestId = () => typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `inventory-${Date.now()}-${Math.random().toString(36).slice(2, 12)}`;
 type MoveKind = "in" | "adjustment";
 type PrintOptions = { products: boolean; ingredients: boolean; stockMode: "onHand" | "available" };
 type ForecastSheet = "alerts" | "suggestions" | null;
@@ -290,15 +291,6 @@ export default function AdminInventoryPage() {
 
   const printInventory = async () => {
     if (!printOptions.products && !printOptions.ingredients) return;
-    const popup = window.open("", "_blank", "width=360,height=640");
-    if (!popup) {
-      openSnackbar({
-        text: "Trình duyệt đang chặn cửa sổ in. Hãy cho phép cửa sổ bật lên rồi thử lại.",
-        type: "warning",
-        position: "top",
-      });
-      return;
-    }
     setPrintSheetOpen(false);
     setPrinting(true);
     try {
@@ -328,12 +320,10 @@ export default function AdminInventoryPage() {
       const ingredientSection = ingredients
         ? `<h2>Nguyên liệu</h2><table><thead><tr><th>Nguyên liệu</th><th class="quantity">${stockLabel}</th></tr></thead><tbody>${rows(ingredients.items, false)}</tbody></table>`
         : "";
-      popup.document.write(
-        `<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Danh sách tồn kho</title><style>@page{size:58mm auto;margin:0}*{box-sizing:border-box}html,body{margin:0;padding:0;background:#fff;color:#111;font:10px/1.35 Arial,"DejaVu Sans",sans-serif}.receipt{width:48mm;max-width:100%;margin:0 auto;padding:3mm 0;overflow-wrap:anywhere}h1{margin:0 0 3px;text-align:center;font-size:13px}h2{margin:8px 0 2px;font-size:11px;text-transform:uppercase}.printed-at{margin-bottom:5px;color:#222;font-size:10px;font-weight:700}table{width:100%;border-collapse:collapse;table-layout:fixed}th,td{width:50%;padding:4px 0;border-bottom:1px dashed #888;text-align:left;vertical-align:top;overflow-wrap:anywhere}th:first-child,td:first-child{padding-right:4px}th.quantity,td.quantity{text-align:right}.category th{width:100%;padding-top:7px;border-bottom:1px solid #333;font-size:10px;text-transform:uppercase}@media print{html,body{width:58mm}}</style></head><body><main class="receipt"><h1>Danh sách tồn kho</h1><div class="printed-at">In lúc ${htmlEscape(printedAt)}</div>${productSection}${ingredientSection}</main><script>window.onload=()=>{window.focus();window.print()}</script></body></html>`,
-      );
-      popup.document.close();
+      const html = `<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Danh sách tồn kho</title><style>@page{size:58mm auto;margin:0}*{box-sizing:border-box}html,body{margin:0;padding:0;background:#fff;color:#111;font:10px/1.35 Arial,"DejaVu Sans",sans-serif}.receipt{width:48mm;max-width:100%;margin:0 auto;padding:3mm 0;overflow-wrap:anywhere}h1{margin:0 0 3px;text-align:center;font-size:13px}h2{margin:8px 0 2px;font-size:11px;text-transform:uppercase}.printed-at{margin-bottom:5px;color:#222;font-size:10px;font-weight:700}table{width:100%;border-collapse:collapse;table-layout:fixed}th,td{width:50%;padding:4px 0;border-bottom:1px dashed #888;text-align:left;vertical-align:top;overflow-wrap:anywhere}th:first-child,td:first-child{padding-right:4px}th.quantity,td.quantity{text-align:right}.category th{width:100%;padding-top:7px;border-bottom:1px solid #333;font-size:10px;text-transform:uppercase}@media print{html,body{width:58mm}}</style></head><body><main class="receipt"><h1>Danh sách tồn kho</h1><div class="printed-at">In lúc ${htmlEscape(printedAt)}</div>${productSection}${ingredientSection}</main></body></html>`;
+      await printBridgeService.enqueueInventory(html, newRequestId());
+      openSnackbar({ text: "Đã gửi danh sách tồn kho tới máy trạm để in", type: "success", position: "top" });
     } catch (error) {
-      popup.close();
       openSnackbar({ text: messageOf(error), type: "error" });
     } finally {
       setPrinting(false);
