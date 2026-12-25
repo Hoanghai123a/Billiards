@@ -20,7 +20,7 @@ function createStationWindow() {
   stationWindow = new BrowserWindow({
     width: 980,
     height: 720,
-    show: false,
+    show: true,
     autoHideMenuBar: true,
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
@@ -32,6 +32,11 @@ function createStationWindow() {
   stationWindow.webContents.on('did-navigate', (_event, url) => {
     if (url.includes('/login')) showStation();
     if (url.includes('/print-station')) hideStation();
+  });
+  stationWindow.webContents.on('did-finish-load', () => {
+    const url = stationWindow.webContents.getURL();
+    if (url.includes('/print-station')) hideStation();
+    else showStation();
   });
   stationWindow.on('close', (event) => {
     if (!app.isQuitting) {

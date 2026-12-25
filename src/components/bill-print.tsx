@@ -33,7 +33,7 @@ export async function openBillPrint(bill: TableBill, storeName: string | null, o
   }
   const cashReceived = Number(bill.cashReceived || 0);
   const change = bill.paymentMethod === "cash" ? Math.max(0, cashReceived - bill.totalAmount) : 0;
-  const rows = bill.items.map((item) => `<tr><td class="item"><strong>${escapeHtml(item.name)}</strong><small>${escapeHtml(item.quantity)} ${escapeHtml(item.unitLabel || (item.billingUnit === "hour" ? "giờ" : "lần"))} × ${money(item.unitPrice)}</small>${item.billingUnit === "quantity" && item.startedAt ? `<small>Đặt lúc ${escapeHtml(formatVietnamDateTime(item.startedAt))}</small>` : ""}</td><td class="amount">${money(item.lineTotal)}</td></tr>`).join("");
+  const rows = bill.items.map((item) => `<tr><td class="item"><strong style="font-size:9px;line-height:1.3">${escapeHtml(item.name)}</strong><small>${escapeHtml(item.quantity)} ${escapeHtml(item.unitLabel || (item.billingUnit === "hour" ? "giờ" : "lần"))} × ${money(item.unitPrice)}</small>${item.billingUnit === "quantity" && item.startedAt ? `<small>Đặt lúc ${escapeHtml(formatVietnamDateTime(item.startedAt))}</small>` : ""}</td><td class="amount" style="font-size:9px;line-height:1.3">${money(item.lineTotal)}</td></tr>`).join("");
   // XP-58 and compatible printers use 58mm paper with about 48mm of reliable print width.
   // shortcut: browsers may still show their print dialog; silent printing needs kiosk/native support.
   let resolveAfterPrint: ((printed: boolean) => void) | undefined;
@@ -101,7 +101,7 @@ export async function openSessionBillPrint(summary: TableBillSessionSummary, sto
   const printWindow = frame.contentWindow;
   const printDocument = frame.contentDocument;
   if (!printWindow || !printDocument) { frame.remove(); return false; }
-  const rows = combined.items.map((item) => `<tr><td class="item"><strong>${escapeHtml(item.name)}</strong><small>${escapeHtml(item.quantity)} ${escapeHtml(item.unitLabel || (item.billingUnit === "hour" ? "giờ" : "lần"))} × ${money(item.unitPrice)}</small></td><td>${money(item.lineTotal)}</td></tr>`).join("");
+  const rows = combined.items.map((item) => `<tr><td class="item"><strong style="font-size:9px;line-height:1.3">${escapeHtml(item.name)}</strong><small>${escapeHtml(item.quantity)} ${escapeHtml(item.unitLabel || (item.billingUnit === "hour" ? "giờ" : "lần"))} × ${money(item.unitPrice)}</small></td><td style="font-size:9px;line-height:1.3">${money(item.lineTotal)}</td></tr>`).join("");
   let resolveAfterPrint: ((printed: boolean) => void) | undefined;
   let rejectAfterPrint: ((error: Error) => void) | undefined;
   let printTimeout: number | undefined;

@@ -39,6 +39,7 @@ www/
 dist/
 release/
 portable-output-*/
+agent-release-*/
 
 # PocketBase backend source stays versioned. Ignore runtime data and generated snapshots.
 /pb_data/
