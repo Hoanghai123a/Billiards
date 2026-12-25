@@ -133,12 +133,14 @@ routerUse((c) => {
     balanceAfter: Number(item.get("balance_after")) || 0,
     created: item.get("created")
   })
-  const pagedTransactions = (filter, params) => {
-    const all = $app.findRecordsByFilter("xu_transactions", filter, "-created", -1, 0, params)
+  const pagedTransactions = (params) => {
     const page = Math.max(1, Number(query.get("page") || 1))
     const perPage = Math.min(50, Math.max(1, Number(query.get("perPage") || 20)))
     const start = (page - 1) * perPage
-    return { page, perPage, totalItems: all.length, items: all.slice(start, start + perPage).map(transactionJson) }
+    const items = $app.findRecordsByFilter("xu_transactions", "account = {:account} && user = {:user} && store = {:store}", "-created,-id", perPage, start, params)
+    const total = new DynamicModel({ count: 0 })
+    $app.db().newQuery("SELECT COUNT(*) AS count FROM xu_transactions WHERE account = {:account} AND user = {:user} AND store = {:store}").bind(params).one(total)
+    return { page, perPage, totalItems: Number(total.count) || 0, items: items.map(transactionJson) }
   }
   const settingsJson = (item) => ({
     store: item.get("store"),
@@ -243,7 +245,7 @@ routerUse((c) => {
   }
   if (method === "GET" && path === "/api/xu/me/transactions") {
     const account = accountFor($app, caller.id, callerStore)
-    return c.json(200, pagedTransactions("account = {:account} && user = {:user} && store = {:store}", { account: account.id, user: caller.id, store: callerStore }))
+    return c.json(200, pagedTransactions({ account: account.id, user: caller.id, store: callerStore }))
   }
   if (method === "POST" && path === "/api/xu/checkin") {
     let result

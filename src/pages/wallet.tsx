@@ -61,22 +61,30 @@ export default function WalletPage() {
     let active = true;
     let refreshing = false;
     let refreshQueued = false;
+    let detailsQueued = false;
     let refreshTimer: number | undefined;
-    const refreshWallet = async (initial = false) => {
+    const refreshWallet = async (initial = false, includeDetails = false) => {
+      detailsQueued ||= initial || includeDetails;
       if (refreshing) { refreshQueued = true; return; }
       refreshing = true;
       try {
         do {
           refreshQueued = false;
-          const [summary, history, topupHistory, spins, sessions] = await Promise.all([walletService.getMine(), walletService.getMyTransactions(), walletService.getMyTopups(), walletService.getSpins(), walletService.getSpinSessions()]);
+          const loadDetails = detailsQueued;
+          detailsQueued = false;
+          const [summary, history, topupHistory, spins, sessions] = await Promise.all([
+            walletService.getMine(), walletService.getMyTransactions(), walletService.getMyTopups(),
+            loadDetails ? walletService.getSpins() : null,
+            loadDetails ? walletService.getSpinSessions() : null,
+          ]);
           if (!active) return;
           setWallet(summary);
           setTransactions(history.items);
           setHistoryPage(1);
           setHistoryTotal(history.totalItems);
           setTopups(topupHistory.items);
-          setSpinData(spins);
-          setActiveSpin(sessions[0] ? { id: sessions[0].id } : null);
+          if (spins) setSpinData(spins);
+          if (sessions) setActiveSpin(sessions[0] ? { id: sessions[0].id } : null);
           setTopup((current) => topupHistory.items.find((item) => item.id === current?.id) || current);
         } while (refreshQueued && active);
       } catch {
@@ -88,10 +96,13 @@ export default function WalletPage() {
     };
     const scheduleRefresh = () => {
       if (refreshTimer) window.clearTimeout(refreshTimer);
-      refreshTimer = window.setTimeout(() => void refreshWallet(), 250);
+      if (document.visibilityState !== "visible") return;
+      refreshTimer = window.setTimeout(() => {
+        if (document.visibilityState === "visible") void refreshWallet();
+      }, 250);
     };
     const refreshWhenVisible = () => {
-      if (document.visibilityState === "visible") void refreshWallet();
+      if (document.visibilityState === "visible") void refreshWallet(false, true);
     };
     void refreshWallet(true);
     const walletSubscription = pb.collection("wallets").subscribe("*", ({ record }) => {

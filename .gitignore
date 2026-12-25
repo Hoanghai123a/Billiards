@@ -38,6 +38,7 @@ Thumbs.db
 www/
 dist/
 release/
+portable-output-*/
 
 # PocketBase backend source stays versioned. Ignore runtime data and generated snapshots.
 /pb_data/

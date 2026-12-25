@@ -14,6 +14,7 @@ const proxyPrefix = "/api/public/pb";
 const tuyaBaseUrl = process.env.TUYA_API_BASE_URL || "https://openapi-sg.iotbing.com";
 const tuyaClientId = process.env.TUYA_CLIENT_ID || "";
 const tuyaClientSecret = process.env.TUYA_CLIENT_SECRET || "";
+const tuyaMqInternalSecret = process.env.TUYA_MQ_INTERNAL_SECRET || "";
 const tuyaRequest = createTuyaClient({ baseUrl: tuyaBaseUrl, clientId: tuyaClientId, secret: tuyaClientSecret });
 const tuyaDeviceIds = Object.entries(process.env)
   .filter(([key, value]) => (key === "TUYA_DEVICE_ID" || /^TUYA_DEVICE_ID_SWITCH_\d+$/.test(key)) && value)
@@ -92,6 +93,19 @@ async function handleTuya(request, response, url) {
   } catch (error) { return sendJson(response, 502, { message: error instanceof Error ? error.message : "Không điều khiển được đèn" }); }
 }
 
+async function handleTuyaMqEvent(request, response) {
+  if (request.method !== "POST" || !tuyaMqInternalSecret || request.headers["x-tuya-mq-secret"] !== tuyaMqInternalSecret) return sendJson(response, 404, { message: "Không tìm thấy tài nguyên" });
+  const chunks = [];
+  for await (const chunk of request) chunks.push(chunk);
+  const input = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+  const deviceIndex = tuyaDeviceIds.indexOf(String(input.deviceId));
+  const channel = Number(String(input.code || "").replace("switch_", ""));
+  if (deviceIndex < 0 || !Number.isInteger(channel) || channel < 1 || channel > 4) return sendJson(response, 202, { ok: true, ignored: true });
+  const body = JSON.stringify({ tableName: `Bàn ${deviceIndex * 4 + channel}`, action: input.value ? "on" : "off" });
+  const upstream = await fetch(new URL("/api/table-billing/light-event", pbUrl), { method: "POST", headers: { "Content-Type": "application/json", "X-Tuya-MQ-Secret": tuyaMqInternalSecret }, body });
+  return sendJson(response, upstream.status, await upstream.json());
+}
+
 function proxyPocketBase(request, response, path) {
   if (request.method === "OPTIONS") {
     response.writeHead(204, {
@@ -150,6 +164,7 @@ function serveStatic(request, response) {
 
 createServer((request, response) => {
   const requestUrl = new URL(request.url || "/", "http://localhost");
+  if (requestUrl.pathname === "/api/internal/tuya/light-event") { void handleTuyaMqEvent(request, response); return; }
   if (requestUrl.pathname.startsWith("/api/tuya/lights/")) { void handleTuya(request, response, requestUrl); return; }
   if (requestUrl.pathname === proxyPrefix || requestUrl.pathname.startsWith(`${proxyPrefix}/`)) {
     proxyPocketBase(request, response, requestUrl.pathname.slice(proxyPrefix.length) || "/");

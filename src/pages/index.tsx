@@ -99,7 +99,11 @@ export default function HomePage() {
       if (nextPage === 1 && linkedId && !items.some((item) => item.id === linkedId)) {
         try { items = [await newsService.get(linkedId), ...items]; } catch { openSnackbar({ text: "Bài viết không tồn tại hoặc bạn không có quyền xem", type: "warning", position: "top" }); }
       }
-      setPosts((current) => nextPage === 1 ? items : [...current, ...items.filter((item) => !current.some((old) => old.id === item.id))]);
+      setPosts((current) => {
+        if (nextPage === 1) return items;
+        const existingIds = new Set(current.map((item) => item.id));
+        return [...current, ...items.filter((item) => !existingIds.has(item.id))];
+      });
       setPage(result.page); setHasMore(result.hasMore);
     } catch (error) { reportError(error); if (nextPage === 1) setPosts([]); }
     finally { setLoading(false); setLoadingMore(false); }
@@ -134,7 +138,8 @@ export default function HomePage() {
     };
     const refreshVisible = () => {
       if (document.visibilityState !== "visible") return;
-      postsRef.current.forEach((post) => schedulePost(post.id));
+      // Reconnect/foreground refreshes should stay bounded even after many "Xem thêm" clicks.
+      postsRef.current.slice(0, 20).forEach((post) => schedulePost(post.id));
       if (commentPostIdRef.current) void refreshComments(commentPostIdRef.current);
     };
     const onPost = ({ action, record }: { action: string; record: { id: string } }) => {
@@ -144,8 +149,8 @@ export default function HomePage() {
       } else schedulePost(record.id);
     };
     const onReaction = ({ record }: { record: { post?: string } }) => {
-      if (!record.post) return;
-      schedulePost(record.post);
+      if (!record.post || !postsRef.current.some((post) => post.id === record.post)) return;
+      if (postsRef.current.some((post) => post.id === record.post)) schedulePost(record.post);
     };
     const onComment = ({ record }: { record: { post?: string } }) => {
       if (!record.post) return;

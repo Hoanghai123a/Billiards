@@ -39,14 +39,30 @@ function arrangeTables(tables: Table[], order: NumberingOrder) {
   return Array.from({ length: tables.length }, (_, index) => tables[(index % 2) * rows + Math.floor(index / 2)]).filter(Boolean);
 }
 
+const clockListeners = new Set<() => void>();
+let clockTimer: number | undefined;
+function notifyClocks() {
+  if (document.visibilityState === "visible") clockListeners.forEach((notify) => notify());
+}
+
 function ElapsedClock({ startedAt, className = "" }: { startedAt: string; className?: string }) {
-  const [, setTick] = useState(0);
+  const [, setTime] = useState(0);
   useEffect(() => {
-    const timer = window.setInterval(() => {
-      if (document.visibilityState === "visible") setTick((tick) => tick + 1);
-    }, 1000);
-    return () => window.clearInterval(timer);
-  }, [startedAt]);
+    const notify = () => setTime(Date.now());
+    clockListeners.add(notify);
+    if (clockTimer === undefined) {
+      clockTimer = window.setInterval(notifyClocks, 1000);
+      document.addEventListener("visibilitychange", notifyClocks);
+    }
+    return () => {
+      clockListeners.delete(notify);
+      if (clockListeners.size === 0) {
+        window.clearInterval(clockTimer);
+        clockTimer = undefined;
+        document.removeEventListener("visibilitychange", notifyClocks);
+      }
+    };
+  }, []);
   return <span className={className}>{formatElapsedClock(startedAt)}</span>;
 }
 

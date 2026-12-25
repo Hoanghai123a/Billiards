@@ -128,11 +128,13 @@ function walletDisabled() {
     return result
   }
   const transactionList = (walletId) => {
-    const all = $app.dao().findRecordsByFilter("wallet_transactions", "wallet = {:wallet}", "-created", -1, 0, { wallet: walletId })
     const page = Math.max(1, Number(query.get("page") || 1))
     const perPage = Math.min(50, Math.max(1, Number(query.get("perPage") || 20)))
     const start = (page - 1) * perPage
-    return { page, perPage, totalItems: all.length, items: all.slice(start, start + perPage).map((item) => item.publicExport()) }
+    const items = $app.dao().findRecordsByFilter("wallet_transactions", "wallet = {:wallet}", "-created", perPage, start, { wallet: walletId })
+    const total = new DynamicModel({ count: 0 })
+    $app.db().newQuery("SELECT COUNT(*) AS count FROM wallet_transactions WHERE wallet = {:wallet}").bind({ wallet: walletId }).one(total)
+    return { page, perPage, totalItems: Number(total.count) || 0, items: items.map((item) => item.publicExport()) }
   }
   const findOrder = (id) => {
     try { return $app.dao().findRecordById("orders", id) } catch (e) { throw new BadRequestError("Không tìm thấy hóa đơn") }
@@ -598,9 +600,12 @@ routerAdd("GET", "/api/admin/wallets/:userId/transactions", (c) => {
   const query = info.query || {}
   const page = Math.max(1, Number(query.page || 1))
   const perPage = Math.min(50, Math.max(1, Number(query.perPage || 20)))
-  const all = $app.findRecordsByFilter("wallet_transactions", "wallet = {:wallet}", "-created", -1, 0, { wallet: wallet.id })
   const start = (page - 1) * perPage
-  return c.json(200, { page, perPage, totalItems: all.length, items: all.slice(start, start + perPage).map((item) => item.publicExport()) })
+  const params = { wallet: wallet.id }
+  const items = $app.findRecordsByFilter("wallet_transactions", "wallet = {:wallet}", "-created,-id", perPage, start, params)
+  const total = new DynamicModel({ count: 0 })
+  $app.db().newQuery("SELECT COUNT(*) AS count FROM wallet_transactions WHERE wallet = {:wallet}").bind(params).one(total)
+  return c.json(200, { page, perPage, totalItems: Number(total.count) || 0, items: items.map((item) => item.publicExport()) })
 })
 
 routerAdd("POST", "/api/admin/wallets/:userId/adjust", (c) => {

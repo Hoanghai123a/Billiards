@@ -536,7 +536,9 @@ routerAdd("GET", "/api/table-billing/report", (c) => {
 routerAdd("POST", "/api/table-billing/light-event", (c) => {
   const info = c.requestInfo();
   const auth = info.auth || c.auth;
-  if (!auth) throw new UnauthorizedError("Cần đăng nhập");
+  const internalSecret = $os.getenv("TUYA_MQ_INTERNAL_SECRET") || "";
+  const isInternal = internalSecret && c.request().header("X-Tuya-MQ-Secret") === internalSecret;
+  if (!auth && !isInternal) throw new UnauthorizedError("Cần đăng nhập");
   const store = String(auth.get("store") || "");
   const body = info.body || {};
   const tableName = String(body.tableName || "").trim().slice(0, 100);
@@ -546,7 +548,7 @@ routerAdd("POST", "/api/table-billing/light-event", (c) => {
   event.set("store", store); event.set("bill_id", "light"); event.set("table_name", tableName);
   event.set("category", "action"); event.set("event_type", action === "on" ? "light_on" : "light_off");
   event.set("title", `${action === "on" ? "Bật" : "Tắt"} đèn ${tableName}`);
-  event.set("actor_id", auth.id); event.set("actor_name", auth.get("fullname") || auth.get("username") || "Không rõ"); event.set("actor_role", auth.get("role") || "");
+  event.set("actor_id", auth ? auth.id : ""); event.set("actor_name", auth ? (auth.get("fullname") || auth.get("username") || "Không rõ") : "Tuya Message Queue"); event.set("actor_role", auth ? (auth.get("role") || "") : "system");
   event.set("details", JSON.stringify({ source: "tuya" })); event.set("happened_at", new Date().toISOString()); $app.save(event);
   return c.json(200, { ok: true, id: event.id });
 });

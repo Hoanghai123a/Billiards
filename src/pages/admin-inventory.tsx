@@ -35,7 +35,7 @@ const htmlEscape = (value: string | number) =>
     .replace(/"/g, "&quot;")
     .replace(/'/g, "&#39;");
 type MoveKind = "in" | "adjustment";
-type PrintOptions = { products: boolean; ingredients: boolean };
+type PrintOptions = { products: boolean; ingredients: boolean; stockMode: "onHand" | "available" };
 type ForecastSheet = "alerts" | "suggestions" | null;
 
 const PRINT_OPTIONS_KEY = "billiard:inventory-print-options:v1";
@@ -45,9 +45,10 @@ const readPrintOptions = (): PrintOptions => {
     return {
       products: saved?.products !== false,
       ingredients: saved?.ingredients !== false,
+      stockMode: saved?.stockMode === "available" ? "available" : "onHand",
     };
   } catch {
-    return { products: true, ingredients: true };
+    return { products: true, ingredients: true, stockMode: "onHand" };
   }
 };
 
@@ -313,17 +314,19 @@ export default function AdminInventoryPage() {
           .map((item) => {
             const heading = showCategory && item.category !== category ? `<tr class="category"><th colspan="2">${htmlEscape(item.category)}</th></tr>` : "";
             category = item.category;
-            return `${heading}<tr><td>${htmlEscape(item.name)}</td><td class="quantity">${htmlEscape(item.onHand.toLocaleString("vi-VN"))}</td></tr>`;
+            const stock = printOptions.stockMode === "available" ? item.available : item.onHand;
+            return `${heading}<tr><td>${htmlEscape(item.name)}</td><td class="quantity">${htmlEscape(stock.toLocaleString("vi-VN"))}</td></tr>`;
           })
           .join("");
         return content || '<tr><td colspan="2">Không có dữ liệu</td></tr>';
       };
       const printedAt = formatVietnamDateTime(new Date());
+      const stockLabel = printOptions.stockMode === "available" ? "Tồn kho thực dụng" : "Tổng tồn kho";
       const productSection = products
-        ? `<h2>Mặt hàng</h2><table><thead><tr><th>Mặt hàng</th><th class="quantity">Tồn hiện có</th></tr></thead><tbody>${rows(products.items, true)}</tbody></table>`
+        ? `<h2>Mặt hàng</h2><table><thead><tr><th>Mặt hàng</th><th class="quantity">${stockLabel}</th></tr></thead><tbody>${rows(products.items, true)}</tbody></table>`
         : "";
       const ingredientSection = ingredients
-        ? `<h2>Nguyên liệu</h2><table><thead><tr><th>Nguyên liệu</th><th class="quantity">Tồn hiện có</th></tr></thead><tbody>${rows(ingredients.items, false)}</tbody></table>`
+        ? `<h2>Nguyên liệu</h2><table><thead><tr><th>Nguyên liệu</th><th class="quantity">${stockLabel}</th></tr></thead><tbody>${rows(ingredients.items, false)}</tbody></table>`
         : "";
       popup.document.write(
         `<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Danh sách tồn kho</title><style>@page{size:58mm auto;margin:0}*{box-sizing:border-box}html,body{margin:0;padding:0;background:#fff;color:#111;font:10px/1.35 Arial,"DejaVu Sans",sans-serif}.receipt{width:48mm;max-width:100%;margin:0 auto;padding:3mm 0;overflow-wrap:anywhere}h1{margin:0 0 3px;text-align:center;font-size:13px}h2{margin:8px 0 2px;font-size:11px;text-transform:uppercase}.printed-at{margin-bottom:5px;color:#222;font-size:10px;font-weight:700}table{width:100%;border-collapse:collapse;table-layout:fixed}th,td{width:50%;padding:4px 0;border-bottom:1px dashed #888;text-align:left;vertical-align:top;overflow-wrap:anywhere}th:first-child,td:first-child{padding-right:4px}th.quantity,td.quantity{text-align:right}.category th{width:100%;padding-top:7px;border-bottom:1px solid #333;font-size:10px;text-transform:uppercase}@media print{html,body{width:58mm}}</style></head><body><main class="receipt"><h1>Danh sách tồn kho</h1><div class="printed-at">In lúc ${htmlEscape(printedAt)}</div>${productSection}${ingredientSection}</main><script>window.onload=()=>{window.focus();window.print()}</script></body></html>`,
@@ -799,6 +802,25 @@ export default function AdminInventoryPage() {
                   className="h-5 w-5 shrink-0 accent-emerald-700"
                 />
                 {label}
+              </label>
+            ))}
+          </fieldset>
+          <fieldset className="space-y-2">
+            <legend className="text-sm font-semibold text-slate-800">Cách tính tồn kho khi in</legend>
+            {([
+              ["onHand", "Tổng tồn kho", "Tổng số lượng đang có trong kho"],
+              ["available", "Tồn kho thực dụng", "Số lượng còn khả dụng sau khi trừ đang giữ"],
+            ] as const).map(([value, label, description]) => (
+              <label key={value} className="flex min-h-12 items-start gap-3 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800">
+                <input
+                  type="radio"
+                  name="inventory-print-stock-mode"
+                  value={value}
+                  checked={printOptions.stockMode === value}
+                  onChange={() => setPrintOptions((current) => ({ ...current, stockMode: value }))}
+                  className="mt-1 h-4 w-4 shrink-0 accent-emerald-700"
+                />
+                <span><strong className="block">{label}</strong><small className="text-slate-500">{description}</small></span>
               </label>
             ))}
           </fieldset>

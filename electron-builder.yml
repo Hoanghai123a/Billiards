@@ -1,7 +1,7 @@
 appId: vn.h2billiards.printagent
 productName: H2 Billiards Print Agent
 directories:
-  output: release
+  output: release-new
 files:
   - print-agent/**
   - package.json

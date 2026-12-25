@@ -27,19 +27,15 @@ routerUse((c) => {
   const store = String(auth.get("store") || "")
   if (!store) throw new ForbiddenError("Tài khoản chưa thuộc cửa hàng")
 
-  const productInventory = (app, productId) => app.findRecordsByFilter(
-    "inventory_movements",
-    "store = {:store} && product = {:product}",
-    "created",
-    -1,
-    0,
-    { store, product: productId }
-  ).reduce((sum, movement) => sum + (Number(movement.get("quantity_delta")) || 0), 0)
-
-  const ingredientInventory = (app, ingredientId) => app.findRecordsByFilter(
-    "inventory_movements", "store = {:store} && ingredient = {:ingredient}", "created", -1, 0,
-    { store, ingredient: ingredientId }
-  ).reduce((sum, movement) => sum + (Number(movement.get("quantity_delta")) || 0), 0)
+  const sumInventory = (app, field, id) => {
+    const result = new DynamicModel({ quantity: 0 })
+    app.db().newQuery(
+      "SELECT COALESCE(SUM(quantity_delta), 0.0) AS quantity FROM inventory_movements WHERE store = {:store} AND " + field + " = {:id}"
+    ).bind({ store, id }).one(result)
+    return Number(result.quantity) || 0
+  }
+  const productInventory = (app, productId) => sumInventory(app, "product", productId)
+  const ingredientInventory = (app, ingredientId) => sumInventory(app, "ingredient", ingredientId)
 
   const ingredientReserved = (app, ingredientId) => {
     const recipes = {}
@@ -213,10 +209,11 @@ routerUse((c) => {
       : products
     namedProducts.forEach((product) => { productNames[product.id] = String(product.get("name") || "Mặt hàng") })
     const onHandByProduct = {}
-    $app.findRecordsByFilter("inventory_movements", "store = {:store}", "created", -1, 0, { store }).forEach((movement) => {
-      const productId = String(movement.get("product") || "")
-      if (productId) onHandByProduct[productId] = (onHandByProduct[productId] || 0) + (Number(movement.get("quantity_delta")) || 0)
-    })
+    const balances = arrayOf(new DynamicModel({ product: "", quantity: 0 }))
+    $app.db().newQuery(
+      "SELECT product, TOTAL(quantity_delta) AS quantity FROM inventory_movements WHERE store = {:store} AND product != '' GROUP BY product"
+    ).bind({ store }).all(balances)
+    balances.forEach((row) => { onHandByProduct[row.product] = Number(row.quantity) || 0 })
     const reservedByProduct = {}
     $app.findRecordsByFilter(
       "table_bill_items",
