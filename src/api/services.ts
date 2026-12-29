@@ -1,4 +1,4 @@
-import pb, { Store, User, Product, ProductInput, ProductCategory, Table, TableLayout, TableMap, TableBill, TableBillSessionSummary, TableBillCustomer, TableBillProduct, TableBillHistoryEvent, TableBillingReport, TableBillProductHistoryItem, PrintJob, AdminDashboardReport, InventoryItem, InventoryMovement, InventorySettings, Customer, WalletOrder, WalletSummary, WalletTransactionPage, WalletUser, WalletTopup, WalletTopupCreateResult, WalletTopupPayment, WalletPromoSettings, XuAdminUser, XuCheckinResult, XuRedemption, XuReferralSummary, XuReward, XuSettings, XuSummary, XuTransactionPage, BillPaymentSettings, AdminNotification, Promotion, CustomerSegmentData, StaffAccount, StaffAttendance, StaffQueueItem, AuditLog, NewsPost, NewsComment, NewsPostStatus, NewsBlockedAccount } from './pocketbase';
+import pb, { Store, User, Product, ProductInput, ProductCategory, Table, TableLayout, TableMap, TableBill, TableBillSessionSummary, TableBillCustomer, TableBillProduct, TableBillHistoryEvent, TableBillingReport, TableBillProductHistoryItem, PrintJob, AdminDashboardReport, InventoryItem, InventoryMovement, InventorySettings, Customer, WalletOrder, WalletSummary, WalletTransactionPage, WalletUser, WalletTopup, WalletTopupCreateResult, WalletTopupPayment, WalletPromoSettings, XuAdminUser, XuCheckinResult, XuRedemption, XuReferralSummary, XuReward, XuSettings, XuSummary, XuTransactionPage, BillPaymentSettings, AdminNotification, Promotion, CustomerSegmentData, StaffAccount, StaffAttendance, StaffQueueItem, AuditLog, NewsPost, NewsComment, NewsPostStatus, NewsBlockedAccount, ShiftSummary } from './pocketbase';
 import { clearSessionCachePrefix, readSessionCache, removeSessionCache, writeSessionCache } from '@/utils/session-cache';
 
 const currentStoreId = () => String((pb.authStore.model as { store?: string } | null)?.store || '');
@@ -85,6 +85,15 @@ export const staffAttendanceService = {
   },
   save(input: Omit<StaffAttendance, 'id' | 'staff'> & { staff: string }) {
     return pb.send<StaffAttendance>('/api/admin/attendance', { method: 'POST', body: input });
+  },
+};
+
+export const shiftService = {
+  async current() { return pb.send<{ shift: ShiftSummary | null; options: StaffAccount[] }>('/api/shifts/current', { method: 'GET' }); },
+  async history(page = 1) { return pb.send<{ items: ShiftSummary[]; page: number; hasMore: boolean }>(`/api/shifts/history?page=${page}`, { method: 'GET' }); },
+  async saveOptions(staffIds: string[]) { return pb.send<{ ok: boolean }>('/api/shifts/options', { method: 'PUT', body: { staffIds } }); },
+  async close(input: { openingCash: number; handoverOther: number; actualAccount: number; actualCash: number; actualOther: number; revenueOverrideEnabled?: boolean; revenueOverride?: number; memberIds: string[] }) {
+    return pb.send<{ ok: boolean; closed: ShiftSummary; next: ShiftSummary }>('/api/shifts/close', { method: 'POST', body: input });
   },
 };
 

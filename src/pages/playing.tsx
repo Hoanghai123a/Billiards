@@ -533,7 +533,8 @@ export default function PlayingPage() {
       const result = await tableBillingService.transferTable(bill.id, transferTableId);
       const oldLightTable = Number(bill.tableName.match(/\d+/)?.[0]);
       const newLightTable = Number(result.bill.tableName.match(/\d+/)?.[0]);
-      if (Number.isInteger(oldLightTable) && oldLightTable > 0) lightService.setTable(oldLightTable, false).catch(() => {});
+      const remainingBill = await tableService.getActiveBill(bill.table).catch(() => null);
+      if (remainingBill && !remainingBill.billId && Number.isInteger(oldLightTable) && oldLightTable > 0) lightService.setTable(oldLightTable, false).catch(() => {});
       if (Number.isInteger(newLightTable) && newLightTable > 0) lightService.setTable(newLightTable, true).catch((error) => openSnackbar({ text: `Không thể bật đèn Bàn ${newLightTable}: ${errorMessage(error)}`, type: "warning" }));
       setTransferOpen(false);
       setOperationsOpen(false);
@@ -640,7 +641,8 @@ export default function PlayingPage() {
       const result = await tableBillingService.payManual(bill.id, method, method === "cash" ? cashReceived : undefined, appliedPaymentDiscount, isAdmin && paymentDiscountEnabled ? paymentDiscountNoteInput.trim() : "");
       const paidBill = { ...result.bill, tableName: bill.tableName };
       const lightTable = Number(bill.tableName.match(/\d+/)?.[0]);
-      if (Number.isInteger(lightTable) && lightTable > 0) lightService.setTable(lightTable, false).catch((error) => openSnackbar({ text: `Không thể tắt đèn Bàn ${lightTable}: ${errorMessage(error)}`, type: "warning" }));
+      const remainingBill = await tableService.getActiveBill(bill.table).catch(() => null);
+      if (remainingBill && !remainingBill.billId && Number.isInteger(lightTable) && lightTable > 0) lightService.setTable(lightTable, false).catch((error) => openSnackbar({ text: `Không thể tắt đèn Bàn ${lightTable}: ${errorMessage(error)}`, type: "warning" }));
       setBill(paidBill);
       setPaymentSuccess(paidBill);
       void prepareLuckySpin(paidBill.id);
@@ -669,6 +671,9 @@ export default function PlayingPage() {
       setBill(paidBill);
       if (!result.ok) openSnackbar({ text: result.error || "Thanh toán ví thất bại", type: "error" });
       else {
+        const remainingBill = await tableService.getActiveBill(bill.table).catch(() => null);
+        const lightTable = Number(bill.tableName.match(/\d+/)?.[0]);
+        if (remainingBill && !remainingBill.billId && Number.isInteger(lightTable) && lightTable > 0) lightService.setTable(lightTable, false).catch((error) => openSnackbar({ text: `Không thể tắt đèn Bàn ${lightTable}: ${errorMessage(error)}`, type: "warning" }));
         setPaymentDone({ promoUsed: result.promoUsed, mainUsed: result.mainUsed });
         setPaymentSuccess(paidBill);
         void prepareLuckySpin(paidBill.id);

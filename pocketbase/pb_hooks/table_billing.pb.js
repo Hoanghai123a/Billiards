@@ -128,7 +128,14 @@ routerAdd("GET", "/api/table-billing/history", (c) => {
   const page = Number(query.page || 1);
   const isAdmin = !!auth && auth.get("role") === "admin";
   const isStaff = !!auth && auth.get("role") === "staff";
-  const canOperateBill = isAdmin || isStaff;
+  let staffInCurrentShift = false;
+  if (isStaff) {
+    try {
+      const currentShift = $app.findFirstRecordByFilter("shifts", "store = {:store} && status = 'open'", { store: auth.get("store") || "" });
+      staffInCurrentShift = !!$app.findFirstRecordByFilter("shift_members", "shift = {:shift} && user = {:user}", { shift: currentShift.id, user: auth.id });
+    } catch (e) {}
+  }
+  const canOperateBill = isAdmin || (isStaff && staffInCurrentShift);
   if (!Number.isSafeInteger(page) || page < 1)
     throw new BadRequestError("Trang lịch sử không hợp lệ");
   if (category && !["payment", "action"].includes(category))
@@ -623,7 +630,7 @@ routerAdd("GET", "/api/table-billing/product-history", (c) => {
     0,
     { store, product: productId, from: fromDate.toISOString().replace("T", " "), to: toDate.toISOString().replace("T", " ") },
   );
-  const history = items.map((item) => {
+  const history = items.filter((item) => !["cancelled", "approval_pending", "rejected"].includes(String(item.get("queue_status") || ""))).map((item) => {
     const bill = $app.findRecordById("table_bills", String(item.get("bill") || ""));
     return {
       billId: bill.id,
@@ -845,7 +852,7 @@ routerAdd("GET", "/api/table-billing/map", (c) => {
 
   const activeBills = $app.findRecordsByFilter(
     "table_bills",
-    "store = {:store} && (status = 'open' || status = 'wallet_pending')",
+    "store = {:store} && (status = 'open' || status = 'wallet_pending' || status = 'stopped')",
     "created",
     -1,
     0,
@@ -853,7 +860,8 @@ routerAdd("GET", "/api/table-billing/map", (c) => {
   );
   const playingBills = {};
   for (const bill of activeBills) {
-    playingBills[bill.get("table")] = bill;
+    const tableId = bill.get("table");
+    if (!playingBills[tableId] || bill.get("status") !== "stopped") playingBills[tableId] = bill;
   }
   const canOperateBill = ["admin", "staff"].includes(
     String(auth.get("role") || ""),
@@ -872,7 +880,7 @@ routerAdd("GET", "/api/table-billing/map", (c) => {
       visibleSessions[String(bill.get("session_id") || bill.id)] = true;
     });
   }
-  const visibleBills = activeBills.filter(
+  const visibleBills = Object.values(playingBills).filter(
     (bill) =>
       canOperateBill ||
       bill.get("customer") === auth.id ||
@@ -883,7 +891,8 @@ routerAdd("GET", "/api/table-billing/map", (c) => {
     tables: tables.map((table, index) => ({
       ...table.publicExport(),
       name: String(table.get("name") || "Bàn " + (index + 1)),
-      playingSince: playingBills[table.id]
+      status: playingBills[table.id] ? "occupied" : table.get("status"),
+      playingSince: playingBills[table.id] && playingBills[table.id].get("status") !== "stopped"
         ? playingBills[table.id].get("started_at") || ""
         : "",
     })),
@@ -904,7 +913,7 @@ routerAdd("GET", "/api/table-billing/my-open", (c) => {
   if (!store) throw new ForbiddenError("Tài khoản chưa thuộc cửa hàng");
   const bills = $app.findRecordsByFilter(
     "table_bills",
-    "store = {:store} && customer = {:customer} && (status = 'open' || status = 'wallet_pending')",
+    "store = {:store} && customer = {:customer} && (status = 'open' || status = 'wallet_pending' || status = 'stopped')",
     "-created",
     -1,
     0,
@@ -1022,7 +1031,14 @@ routerAdd("POST", "/api/table-billing/action", (c) => {
   if (auth && !store) throw new ForbiddenError("Tài khoản chưa thuộc cửa hàng");
   const isAdmin = !!auth && auth.get("role") === "admin";
   const isStaff = !!auth && auth.get("role") === "staff";
-  const canOperateBill = isAdmin || isStaff;
+  let staffInCurrentShift = false;
+  if (isStaff) {
+    try {
+      const currentShift = $app.findFirstRecordByFilter("shifts", "store = {:store} && status = 'open'", { store });
+      staffInCurrentShift = !!$app.findFirstRecordByFilter("shift_members", "shift = {:shift} && user = {:user}", { shift: currentShift.id, user: auth.id });
+    } catch (e) {}
+  }
+  const canOperateBill = isAdmin || (isStaff && staffInCurrentShift);
   // Custom bill actions save records inside a transaction, so record request hooks cannot see them.
   if (auth && ["admin", "staff"].includes(String(auth.get("role") || "")) && !["detail", "session_summary", "print_job_detail", "queue_list", "request_list", "payment_request_list", "public_detail", "get_active_bill"].includes(action)) {
     try {
@@ -1076,7 +1092,7 @@ routerAdd("POST", "/api/table-billing/action", (c) => {
   const productReserved = (app, productId, excludeItemId = "") => {
     const bills = app.findRecordsByFilter(
       "table_bills",
-      "store = {:store} && (status = 'open' || status = 'wallet_pending')",
+      "store = {:store} && (status = 'open' || status = 'wallet_pending' || status = 'stopped')",
       "created",
       -1,
       0,
@@ -1122,7 +1138,7 @@ routerAdd("POST", "/api/table-billing/action", (c) => {
     return [];
   };
   const ingredientReserved = (app, ingredientId, excludeItemId = "") => {
-    return app.findRecordsByFilter("table_bill_items", "store = {:store} && billing_unit != 'hour' && (bill.status = 'open' || bill.status = 'wallet_pending')", "created", -1, 0, { store }).reduce((sum, item) => {
+    return app.findRecordsByFilter("table_bill_items", "store = {:store} && billing_unit != 'hour' && (bill.status = 'open' || bill.status = 'wallet_pending' || bill.status = 'stopped')", "created", -1, 0, { store }).reduce((sum, item) => {
       if (item.id === excludeItemId || ["cancelled", "approval_pending", "rejected"].includes(String(item.get("queue_status") || ""))) return sum;
       let product; try { product = app.findRecordById("products", String(item.get("product") || "")); } catch (e) { return sum; }
       const requirement = ingredientRequirements(app, product, Math.max(0, Number(item.get("quantity")) || 0)).find((row) => row.id === ingredientId);
@@ -1965,7 +1981,10 @@ routerAdd("POST", "/api/table-billing/action", (c) => {
         { table: tableId },
       );
     } catch (e) {
-      return null;
+      // A split bill remains outstanding even after its timer has stopped.
+      try {
+        return app.findFirstRecordByFilter("table_bills", "table = {:table} && status = 'stopped'", { table: tableId });
+      } catch (e) { return null; }
     }
   };
   const findStoreTable = (app, tableId) => {
@@ -2299,7 +2318,7 @@ routerAdd("POST", "/api/table-billing/action", (c) => {
     const table = $app.findRecordById("tables", tableId);
     store = String(table.get("store") || "");
     const bills = $app.findRecordsByFilter("table_bills", "store = {:store} && table = {:table}", "-created", -1, 0, { store, table: tableId });
-    const latestBill = bills[0] || null;
+    const latestBill = findActiveBill($app, tableId) || bills[0] || null;
     const bill = latestBill || null;
     const value = bill ? detail($app, bill) : null;
     const unpaidBills = bill
@@ -2519,7 +2538,7 @@ routerAdd("POST", "/api/table-billing/action", (c) => {
       } catch (e) {
         return [];
       }
-      if (!["open", "wallet_pending"].includes(String(bill.get("status"))))
+      if (!["open", "wallet_pending", "stopped", "paid"].includes(String(bill.get("status"))))
         return [];
       return [
         {
@@ -3084,6 +3103,8 @@ routerAdd("POST", "/api/table-billing/action", (c) => {
         throw new BadRequestError(
           "Bill này không còn là bill đang chạy của bàn",
         );
+      if (billItems(txApp, source.id).some((item) => item.get("queue_status") === "approval_pending"))
+        throw new BadRequestError("Vui lòng xử lý yêu cầu món trước khi tách bill");
       const now = Date.now();
       const stoppedAt = new Date(now).toISOString();
       const pausedAtText = source.getString("billing_paused_at");
@@ -3244,7 +3265,7 @@ routerAdd("POST", "/api/table-billing/action", (c) => {
       source.set("payment_error", "");
       txApp.save(source);
       if (sourceTable.id !== target.get("table")) {
-        sourceTable.set("status", "available");
+        sourceTable.set("status", shouldReleaseTable(txApp, sourceTable.id) ? "available" : "occupied");
         txApp.save(sourceTable);
       }
       recordEvent(txApp, {
@@ -3302,7 +3323,7 @@ routerAdd("POST", "/api/table-billing/action", (c) => {
       bill.set("table_name", targetTableName);
       bill.set("total_amount", currentTotal(txApp, bill));
       txApp.save(bill);
-      sourceTable.set("status", "available");
+      sourceTable.set("status", shouldReleaseTable(txApp, sourceTable.id) ? "available" : "occupied");
       txApp.save(sourceTable);
       targetTable.set("status", "occupied");
       txApp.save(targetTable);
@@ -3549,7 +3570,7 @@ routerAdd("POST", "/api/table-billing/action", (c) => {
     let billId = "";
     $app.runInTransaction((txApp) => {
       const bill = findStoreBill(txApp, String(input.billId || ""));
-      if (bill.get("status") !== "open")
+      if (action === "queue_done" ? !["open", "stopped", "wallet_pending", "paid"].includes(String(bill.get("status"))) : bill.get("status") !== "open")
         throw new BadRequestError("Chỉ xử lý món trên hóa đơn đang mở");
       const item = txApp.findRecordById(
         "table_bill_items",
@@ -3961,7 +3982,7 @@ routerAdd("POST", "/api/table-billing/action", (c) => {
       billStore = String(table.get("store") || "");
       store = billStore;
       const bills = $app.findRecordsByFilter("table_bills", "store = {:store} && table = {:table}", "-created", 1, 0, { store: billStore, table: table.id });
-      bill = bills[0];
+      bill = findActiveBill($app, table.id) || bills[0];
       if (!bill || !["open", "wallet_pending", "stopped"].includes(String(bill.get("status")))) throw new BadRequestError("Bàn chưa có hóa đơn cần thanh toán");
       if (String(input.billId || "") !== bill.id) throw new BadRequestError("Bill đã thay đổi. Hãy tải lại trang để lấy đúng số tiền.");
     } else {
@@ -4119,8 +4140,10 @@ routerAdd("POST", "/api/table-billing/action", (c) => {
       markBillNotificationsRead(txApp, store, "", bill.id);
       if (shouldReleaseTable(txApp, table.id)) {
         table.set("status", "available");
-        txApp.save(table);
+      } else {
+        table.set("status", "occupied");
       }
+      txApp.save(table);
       recordInventorySales(txApp, bill);
       try {
         recordEvent(txApp, {
@@ -4354,8 +4377,10 @@ routerAdd("POST", "/api/table-billing/action", (c) => {
       markBillNotificationsRead(txApp, store, "", bill.id);
       if (shouldReleaseTable(txApp, table.id)) {
         table.set("status", "available");
-        txApp.save(table);
+      } else {
+        table.set("status", "occupied");
       }
+      txApp.save(table);
       recordInventorySales(txApp, bill);
       recordEvent(txApp, {
         store,

@@ -22,6 +22,7 @@ const AdminStaffPage = lazy(() => import("@/pages/admin-staff"));
 const AdminAttendancePage = lazy(() => import("@/pages/admin-attendance"));
 const AdminProductsPage = lazy(() => import("@/pages/admin-products"));
 const AdminBillHistoryPage = lazy(() => import("@/pages/admin-bill-history"));
+const AdminShiftsPage = lazy(() => import("@/pages/admin-shifts"));
 const AdminReportsPage = lazy(() => import("@/pages/admin-reports"));
 const XuPage = lazy(() => import("@/pages/xu"));
 const AdminXuPage = lazy(() => import("@/pages/admin-xu"));
@@ -135,6 +136,7 @@ function AppRoutes() {
         <Route path="/admin/attendance" element={<ProtectedRoute><AdminAttendancePage /></ProtectedRoute>} />
         <Route path="/admin/products" element={<ProtectedRoute><AdminProductsPage /></ProtectedRoute>} />
         <Route path="/admin/bill-history" element={<ProtectedRoute><AdminBillHistoryPage /></ProtectedRoute>} />
+        <Route path="/admin/shifts" element={<ProtectedRoute><AdminShiftsPage /></ProtectedRoute>} />
         <Route path="/admin/reports" element={<ProtectedRoute><AdminReportsPage /></ProtectedRoute>} />
         <Route path="/reports" element={<ProtectedRoute><AdminReportsPage /></ProtectedRoute>} />
         <Route path="/admin/promotions" element={<ProtectedRoute><AdminPromotionsPage /></ProtectedRoute>} />

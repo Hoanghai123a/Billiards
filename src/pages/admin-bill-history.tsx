@@ -129,6 +129,7 @@ export default function AdminBillHistoryPage() {
       <header className="flex items-center gap-3">
         <button aria-label="Quay lại quản trị" title="Quay lại quản trị" onClick={() => navigate("/admin")} className="flex h-9 w-9 items-center justify-center rounded-lg bg-white text-slate-700 shadow-sm"><Icon icon="zi-arrow-left" /></button>
         <div className="min-w-0 flex-1"><Text.Title size="small" className="text-slate-900">Lịch sử bill</Text.Title></div>
+        {(isAdmin || isStaff) && <button type="button" onClick={() => navigate("/admin/shifts")} className="min-h-10 rounded-lg bg-emerald-700 px-3 text-sm font-semibold text-white">Giao ca</button>}
       </header>
       <div className={`grid ${isStaff ? "grid-cols-1" : "grid-cols-2"} rounded-lg border border-slate-200 bg-white p-1`}>
         <button role="tab" aria-selected={tab === "payment"} onClick={() => setTab("payment")} className={`min-h-11 rounded-md text-sm font-semibold ${tab === "payment" ? "bg-emerald-700 text-white" : "text-slate-600"}`}>Thanh toán</button>

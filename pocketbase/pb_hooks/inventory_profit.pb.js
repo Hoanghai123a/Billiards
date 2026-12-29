@@ -48,7 +48,7 @@ routerUse((c) => {
       if (linkedProduct) recipes[linkedProduct] = (recipes[linkedProduct] || 0) + 1
     } catch (e) {}
     if (!Object.keys(recipes).length) return 0
-    return app.findRecordsByFilter("table_bill_items", "store = {:store} && billing_unit != 'hour' && (bill.status = 'open' || bill.status = 'wallet_pending')", "created", -1, 0, { store }).reduce((sum, item) => {
+    return app.findRecordsByFilter("table_bill_items", "store = {:store} && billing_unit != 'hour' && (bill.status = 'open' || bill.status = 'wallet_pending' || bill.status = 'stopped')", "created", -1, 0, { store }).reduce((sum, item) => {
       if (["cancelled", "approval_pending", "rejected"].includes(String(item.get("queue_status") || ""))) return sum
       return sum + (recipes[String(item.get("product") || "")] || 0) * Math.max(0, Number(item.get("quantity")) || 0)
     }, 0)
@@ -66,12 +66,12 @@ routerUse((c) => {
   }
 
   const reservedQuantity = (app, productId) => {
-    const bills = app.findRecordsByFilter("table_bills", "store = {:store} && (status = 'open' || status = 'wallet_pending')", "created", -1, 0, { store })
+    const bills = app.findRecordsByFilter("table_bills", "store = {:store} && (status = 'open' || status = 'wallet_pending' || status = 'stopped')", "created", -1, 0, { store })
     const activeBills = {}
     bills.forEach((bill) => { activeBills[bill.id] = true })
     const items = app.findRecordsByFilter("table_bill_items", "store = {:store} && product = {:product}", "created", -1, 0, { store, product: productId })
     return items.reduce((sum, item) => {
-      if (!activeBills[String(item.get("bill") || "")] || item.get("billing_unit") === "hour") return sum
+      if (!activeBills[String(item.get("bill") || "")] || item.get("billing_unit") === "hour" || ["cancelled", "approval_pending", "rejected"].includes(String(item.get("queue_status") || ""))) return sum
       return sum + Math.max(0, Number(item.get("quantity")) || 0)
     }, 0)
   }
@@ -155,7 +155,7 @@ routerUse((c) => {
       const product = txApp.findRecordById("products", productId)
       if (product.get("store") !== store || product.get("billing_unit") === "hour") throw new ForbiddenError("Mặt hàng không hợp lệ")
       const activeBills = {}
-      txApp.findRecordsByFilter("table_bills", "store = {:store} && (status = 'open' || status = 'wallet_pending')", "created", -1, 0, { store }).forEach((bill) => { activeBills[bill.id] = String(bill.get("table_name") || "Bàn") })
+      txApp.findRecordsByFilter("table_bills", "store = {:store} && (status = 'open' || status = 'wallet_pending' || status = 'stopped')", "created", -1, 0, { store }).forEach((bill) => { activeBills[bill.id] = String(bill.get("table_name") || "Bàn") })
       const activeProductItems = txApp.findRecordsByFilter("table_bill_items", "store = {:store} && product = {:product}", "created", -1, 0, { store, product: productId })
       const activeItem = activeProductItems.find((item) => activeBills[String(item.get("bill") || "")])
       if (activeItem) throw new BadRequestError("Không thể đổi cấu hình tồn khi mặt hàng đang có trong hóa đơn mở tại " + activeBills[String(activeItem.get("bill") || "")])
@@ -217,12 +217,13 @@ routerUse((c) => {
     const reservedByProduct = {}
     $app.findRecordsByFilter(
       "table_bill_items",
-      "store = {:store} && billing_unit != 'hour' && (bill.status = 'open' || bill.status = 'wallet_pending')",
+      "store = {:store} && billing_unit != 'hour' && (bill.status = 'open' || bill.status = 'wallet_pending' || bill.status = 'stopped')",
       "created",
       -1,
       0,
       { store }
     ).forEach((item) => {
+      if (["cancelled", "approval_pending", "rejected"].includes(String(item.get("queue_status") || ""))) return
       const productId = String(item.get("product") || "")
       if (productId) reservedByProduct[productId] = (reservedByProduct[productId] || 0) + Math.max(0, Number(item.get("quantity")) || 0)
     })

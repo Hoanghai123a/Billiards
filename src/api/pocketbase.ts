@@ -205,7 +205,7 @@ export interface TableOpenBillSummary {
   id: string;
   table: string;
   customer: string;
-  status: 'open' | 'wallet_pending';
+  status: 'open' | 'wallet_pending' | 'stopped';
 }
 
 export interface TableMap {
@@ -302,6 +302,16 @@ export interface StaffAccount {
   role: 'admin' | 'staff' | 'user';
   approved: boolean;
   locked: boolean;
+  active?: boolean;
+}
+
+export interface ShiftMember { id: string; userId: string; fullname: string; username: string; }
+export interface ShiftSummary {
+  id: string; status: 'open' | 'closed'; startedAt: string; closedAt: string;
+  closedByName: string; members: ShiftMember[];
+  openingCash: number; revenue: number; revenueOverrideEnabled?: boolean; revenueOverride?: number; revenueByMethod: { cash: number; transfer: number; wallet: number };
+  handoverOther: number; actualAccount: number; actualCash: number; actualOther: number;
+  theoreticalTotal: number; handedTotal: number; difference: number;
 }
 
 export interface StaffAttendance {
