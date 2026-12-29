@@ -215,6 +215,7 @@ routerUse((c) => {
     ).bind({ store }).all(balances)
     balances.forEach((row) => { onHandByProduct[row.product] = Number(row.quantity) || 0 })
     const reservedByProduct = {}
+    const reservedByTableByProduct = {}
     $app.findRecordsByFilter(
       "table_bill_items",
       "store = {:store} && billing_unit != 'hour' && (bill.status = 'open' || bill.status = 'wallet_pending' || bill.status = 'stopped')",
@@ -225,7 +226,20 @@ routerUse((c) => {
     ).forEach((item) => {
       if (["cancelled", "approval_pending", "rejected"].includes(String(item.get("queue_status") || ""))) return
       const productId = String(item.get("product") || "")
-      if (productId) reservedByProduct[productId] = (reservedByProduct[productId] || 0) + Math.max(0, Number(item.get("quantity")) || 0)
+      const quantity = Math.max(0, Number(item.get("quantity")) || 0)
+      if (productId) {
+        reservedByProduct[productId] = (reservedByProduct[productId] || 0) + quantity
+        const billId = String(item.get("bill") || "")
+        let tableName = "Bàn chưa xác định"
+        if (billId) {
+          try {
+            const bill = $app.findRecordById("table_bills", billId)
+            tableName = String(bill.get("table_name") || "Bàn chưa xác định")
+          } catch (e) {}
+        }
+        if (!reservedByTableByProduct[productId]) reservedByTableByProduct[productId] = {}
+        reservedByTableByProduct[productId][tableName] = (reservedByTableByProduct[productId][tableName] || 0) + quantity
+      }
     })
     const outputSince = new Date(Date.now() - 10 * 86400000).toISOString()
     const outputByProduct = {}
@@ -243,6 +257,10 @@ routerUse((c) => {
     const items = products.map((product) => {
       const onHand = onHandByProduct[product.id] || 0
       const reserved = reservedByProduct[product.id] || 0
+      const reservedByTable = Object.entries(reservedByTableByProduct[product.id] || {})
+        .map(([tableName, quantity]) => ({ tableName, quantity: Number(quantity) || 0 }))
+        .filter((row) => row.quantity > 0)
+        .sort((a, b) => a.tableName.localeCompare(b.tableName, "vi"))
       return {
         id: product.id,
         stockType: "product",
@@ -254,6 +272,7 @@ routerUse((c) => {
         purchasePrice: Number(product.get("purchase_price")) || 0,
         onHand,
         reserved,
+        reservedByTable,
         available: onHand - reserved,
         output10Days: outputByProduct[product.id] || 0,
         outputDays10: Object.keys(outputDaysByProduct[product.id] || {}).length,

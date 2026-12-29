@@ -504,12 +504,14 @@ export default function AdminInventoryPage() {
                     </Text>
                   </div>
                   <div>
-                    <Text size="xSmall" className="text-slate-500">
-                      Đang giữ
-                    </Text>
-                    <Text className="mt-1 block text-base font-bold text-amber-700">
-                      {item.reserved.toLocaleString("vi-VN")}
-                    </Text>
+                    <button type="button" onClick={() => setDetailItem(item)} className="w-full rounded-md px-1 py-1 text-center active:bg-amber-50" aria-label={`Xem nơi đang giữ ${item.name}`}>
+                      <Text size="xSmall" className="text-slate-500">
+                        Đang giữ
+                      </Text>
+                      <Text className="mt-1 block text-base font-bold text-amber-700">
+                        {item.reserved.toLocaleString("vi-VN")}
+                      </Text>
+                    </button>
                   </div>
                   <div>
                     <Text size="xSmall" className="text-slate-500">
@@ -658,6 +660,11 @@ export default function AdminInventoryPage() {
                 ] : []),
               ].map(([label, value]) => <div key={label} className="rounded-lg bg-slate-50 p-3"><dt className="text-xs text-slate-500">{label}</dt><dd className="mt-1 break-words text-sm font-bold text-slate-900">{value}</dd></div>)}
             </dl>
+            <section className="mt-5 rounded-lg border border-amber-200 bg-amber-50 p-3">
+              <h3 className="font-semibold text-amber-900">Thông tin đang giữ</h3>
+              <p className="mt-1 text-xs text-amber-800">Số lượng mặt hàng đang nằm trong các hóa đơn mở.</p>
+              {item.reservedByTable?.length ? <div className="mt-3 divide-y divide-amber-200 rounded-md border border-amber-200 bg-white">{item.reservedByTable.map((row) => <div key={row.tableName} className="flex items-center justify-between gap-3 px-3 py-2 text-sm"><span className="font-medium text-slate-800">{row.tableName}</span><strong className="text-amber-700">SL {number(row.quantity)}</strong></div>)}</div> : <p className="mt-3 text-sm text-slate-600">Hiện không có số lượng đang giữ theo bàn.</p>}
+            </section>
             <p className="mt-3 text-xs leading-relaxed text-slate-500">{canForecast ? "Dựa trên xuất bán đã ghi nhận trong 10 ngày vừa qua. Trung bình tính trên ngày có bán; dự báo không phải số ngày lịch và có thể thay đổi. Đề xuất nhập gồm dự phòng 10%." : "Chưa có thống kê bán hàng và dự báo khả dụng cho loại mặt hàng này."}</p>
             <h3 className="mt-5 font-semibold">Biến động gần đây</h3>
             <p className="mt-1 text-xs text-slate-500">Tối đa 10 dòng của mặt hàng trong lịch sử kho hiện được tải; không phải toàn bộ lịch sử.</p>

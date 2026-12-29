@@ -456,6 +456,7 @@ export interface InventoryItem {
   purchasePrice: number;
   onHand: number;
   reserved: number;
+  reservedByTable?: { tableName: string; quantity: number }[];
   available: number;
   output10Days: number;
   outputDays10: number;
