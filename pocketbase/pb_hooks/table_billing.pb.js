@@ -485,15 +485,15 @@ routerAdd("GET", "/api/table-billing/report", (c) => {
   const sessionByTable = {};
   for (const bill of billRecords) {
     const tableName = String(bill.get("table_name") || "Bàn");
-    const startAt = Math.max(fromDate.getTime(), new Date(bill.get("started_at")).getTime());
+    const startAt = Math.max(fromDate.getTime(), Date.parse(bill.getString("started_at").replace(" ", "T")));
     // The playing session ends when the bill is stopped or a payment request is
     // submitted. Waiting for transfer/wallet confirmation is not play time.
-    const endValue = bill.get("stopped_at") || bill.get("wallet_requested_at") || bill.get("paid_at") || toDb;
-    const endAt = Math.min(lightReportEndMs, new Date(endValue).getTime());
+    const endValue = bill.getString("stopped_at") || bill.getString("wallet_requested_at") || bill.getString("paid_at") || lightReportToDb;
+    const endAt = Math.min(lightReportEndMs, Date.parse(endValue.replace(" ", "T")));
     if (endAt > startAt) {
       let elapsedMs = endAt - startAt;
       const pausedSeconds = Math.max(0, Number(bill.get("paused_seconds")) || 0);
-      const pausedAtText = String(bill.get("billing_paused_at") || "");
+      const pausedAtText = bill.getString("billing_paused_at");
       const pausedAt = pausedAtText ? Date.parse(pausedAtText.replace(" ", "T")) : NaN;
       let activePauseSeconds = 0;
       if (Number.isFinite(pausedAt) && pausedAt < endAt)
