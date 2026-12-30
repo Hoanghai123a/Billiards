@@ -464,13 +464,16 @@ routerAdd("GET", "/api/table-billing/report", (c) => {
     }
   }
   const start = (page - 1) * pageSize;
+  // Ongoing relay/session intervals cannot extend into the future.
+  const lightReportEndMs = Math.min(toDate.getTime(), Date.now());
+  const lightReportToDb = new Date(lightReportEndMs).toISOString().replace("T", " ");
   const lightEvents = $app.findRecordsByFilter(
     "table_bill_events",
     "store = {:store} && category = 'action' && (event_type = 'light_on' || event_type = 'light_off') && happened_at >= {:from} && happened_at < {:to}",
     "happened_at",
     -1,
     0,
-    { store, from: fromDb, to: toDb },
+    { store, from: fromDb, to: lightReportToDb },
   );
   const lightByTable = {};
   for (const event of lightEvents) {
@@ -478,7 +481,7 @@ routerAdd("GET", "/api/table-billing/report", (c) => {
     lightByTable[tableName] = lightByTable[tableName] || [];
     lightByTable[tableName].push({ on: event.get("event_type") === "light_on", at: new Date(event.get("happened_at")).getTime() });
   }
-  const billRecords = $app.findRecordsByFilter("table_bills", "store = {:store} && started_at < {:to} && (stopped_at = '' || stopped_at >= {:from} || wallet_requested_at >= {:from} || paid_at >= {:from})", "started_at", -1, 0, { store, from: fromDb, to: toDb });
+  const billRecords = $app.findRecordsByFilter("table_bills", "store = {:store} && started_at < {:to} && (stopped_at = '' || stopped_at >= {:from} || wallet_requested_at >= {:from} || paid_at >= {:from})", "started_at", -1, 0, { store, from: fromDb, to: lightReportToDb });
   const sessionByTable = {};
   for (const bill of billRecords) {
     const tableName = String(bill.get("table_name") || "Bàn");
@@ -486,7 +489,7 @@ routerAdd("GET", "/api/table-billing/report", (c) => {
     // The playing session ends when the bill is stopped or a payment request is
     // submitted. Waiting for transfer/wallet confirmation is not play time.
     const endValue = bill.get("stopped_at") || bill.get("wallet_requested_at") || bill.get("paid_at") || toDb;
-    const endAt = Math.min(toDate.getTime(), new Date(endValue).getTime());
+    const endAt = Math.min(lightReportEndMs, new Date(endValue).getTime());
     if (endAt > startAt) {
       let elapsedMs = endAt - startAt;
       const pausedSeconds = Math.max(0, Number(bill.get("paused_seconds")) || 0);
@@ -507,9 +510,9 @@ routerAdd("GET", "/api/table-billing/report", (c) => {
     let lightMs = 0;
     for (const event of events) {
       if (event.on) onAt = event.at;
-      else if (onAt !== null) { lightMs += Math.max(0, Math.min(event.at, toDate.getTime()) - Math.max(onAt, fromDate.getTime())); onAt = null; }
+      else if (onAt !== null) { lightMs += Math.max(0, Math.min(event.at, lightReportEndMs) - Math.max(onAt, fromDate.getTime())); onAt = null; }
     }
-    if (onAt !== null) lightMs += Math.max(0, toDate.getTime() - Math.max(onAt, fromDate.getTime()));
+    if (onAt !== null) lightMs += Math.max(0, lightReportEndMs - Math.max(onAt, fromDate.getTime()));
     const sessionMs = sessionByTable[tableName] || 0;
     lightReportRows.push({ tableName, lightMinutes: Math.round(lightMs / 60000), sessionMinutes: Math.round(sessionMs / 60000), differenceMinutes: Math.round((lightMs - sessionMs) / 60000), onCount: events.filter((event) => event.on).length, offCount: events.filter((event) => !event.on).length, hasLog: events.length > 0 });
   }
