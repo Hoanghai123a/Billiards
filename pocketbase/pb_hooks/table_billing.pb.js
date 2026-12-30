@@ -503,11 +503,24 @@ routerAdd("GET", "/api/table-billing/report", (c) => {
   }
   lightReportRows.sort((a, b) => a.tableName.localeCompare(b.tableName, "vi", { numeric: true }));
   const lightTotal = lightReportRows.reduce((total, row) => ({ lightMinutes: total.lightMinutes + row.lightMinutes, sessionMinutes: total.sessionMinutes + row.sessionMinutes, differenceMinutes: total.differenceMinutes + row.differenceMinutes, onCount: total.onCount + row.onCount, offCount: total.offCount + row.offCount }), { lightMinutes: 0, sessionMinutes: 0, differenceMinutes: 0, onCount: 0, offCount: 0 });
+  const pendingBills = $app.findRecordsByFilter(
+    "table_bills",
+    "store = {:store} && (status = 'open' || status = 'wallet_pending' || status = 'stopped')",
+    "created",
+    -1,
+    0,
+    { store },
+  );
+  const pendingRevenue = pendingBills.reduce(
+    (sum, bill) => sum + Math.max(0, Math.round(Number(detail($app, bill).totalAmount) || 0)),
+    0,
+  );
   return c.json(200, {
     from,
     to,
     summary: {
       totalRevenue,
+      pendingRevenue,
       paidBills: payments.length,
       cashAmount,
       transferAmount,

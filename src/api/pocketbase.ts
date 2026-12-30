@@ -424,7 +424,7 @@ export interface PrintJob {
 export interface TableBillingReport {
   from: string;
   to: string;
-  summary: { totalRevenue: number; paidBills: number; cashAmount: number; transferAmount: number; walletAmount: number };
+  summary: { totalRevenue: number; pendingRevenue: number; paidBills: number; cashAmount: number; transferAmount: number; walletAmount: number };
   daily: { date: string; paidBills: number; cashAmount: number; transferAmount: number; walletAmount: number; totalRevenue: number }[];
   hourly: { hour: string; paidBills: number; cashAmount: number; transferAmount: number; walletAmount: number; totalRevenue: number }[];
   tables: { tableName: string; paidBills: number; totalRevenue: number; cashAmount: number; transferAmount: number; walletAmount: number }[];
