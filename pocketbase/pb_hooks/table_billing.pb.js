@@ -524,7 +524,12 @@ routerAdd("GET", "/api/table-billing/report", (c) => {
     { store },
   );
   const pendingRevenue = pendingBills.reduce(
-    (sum, bill) => sum + Math.max(0, Math.round(Number(detail($app, bill).totalAmount) || 0)),
+    (sum, bill) => {
+      const storedTotal = Number(bill.get("total_amount"));
+      const fallbackTotal = Number(bill.get("gross_amount")) - Number(bill.get("discount_amount"));
+      const amount = Number.isFinite(storedTotal) && storedTotal >= 0 ? storedTotal : fallbackTotal;
+      return sum + Math.max(0, Math.round(Number(amount) || 0));
+    },
     0,
   );
   return c.json(200, {
