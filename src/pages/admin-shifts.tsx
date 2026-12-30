@@ -41,7 +41,7 @@ export default function AdminShiftsPage() {
 
   const load = async () => {
     setLoading(true);
-    try { const [now, past] = await Promise.all([shiftService.current(), shiftService.history()]); setCurrent(now.shift); setOptions(now.options || []); setHistory(past.items || []); if (now.shift) setSelectedMembers(now.shift.members.map((member) => member.userId)); else setSelectedMembers((now.options || []).filter((item) => item.active).map((item) => item.id)); }
+    try { const [now, past] = await Promise.all([shiftService.current(), shiftService.history()]); setCurrent(now.shift); setOptions(now.options || []); setHistory(past.items || []); if (now.shift) { setSelectedMembers(now.shift.members.map((member) => member.userId)); setValues((old) => ({ ...old, openingCash: String(now.shift?.openingCash || "") })); } else setSelectedMembers((now.options || []).filter((item) => item.active).map((item) => item.id)); }
     catch (error: any) { openSnackbar({ text: error?.response?.data?.error || error?.message || "Không thể tải dữ liệu ca", type: "error", position: "top" }); }
     finally { setLoading(false); }
   };
@@ -50,7 +50,7 @@ export default function AdminShiftsPage() {
     if (!current && user?.role !== "admin") return openSnackbar({ text: "Admin cần mở ca đầu tiên", type: "error", position: "top" });
     if (!selectedMembers.length) return openSnackbar({ text: "Hãy chọn ít nhất một nhân viên cho ca mới", type: "error", position: "top" });
     setBusy(true);
-    try { if (user?.role === "admin") await shiftService.saveOptions(selectedMembers); await shiftService.close({ openingCash: numberValue(values.openingCash), handoverOther: numberValue(values.handoverOther), actualAccount: numberValue(values.actualAccount), actualCash: numberValue(values.actualCash), actualOther: numberValue(values.actualOther), revenueOverrideEnabled, revenueOverride: numberValue(values.revenueOther), memberIds: selectedMembers }); openSnackbar({ text: "Đã giao ca và mở ca mới", type: "success", position: "top" }); await load(); setValues({ openingCash: "", handoverOther: "", actualAccount: "", actualCash: "", actualOther: "", revenueOther: "" }); setRevenueOverrideEnabled(false); }
+    try { if (user?.role === "admin") await shiftService.saveOptions(selectedMembers); await shiftService.close({ openingCash: numberValue(values.openingCash), handoverOther: numberValue(values.handoverOther), actualAccount: numberValue(values.actualAccount), actualCash: numberValue(values.actualCash), actualOther: numberValue(values.actualOther), revenueOverrideEnabled, revenueOverride: numberValue(values.revenueOther), memberIds: selectedMembers }); openSnackbar({ text: "Đã giao ca và mở ca mới", type: "success", position: "top" }); await load(); setValues((old) => ({ ...old, handoverOther: "", actualAccount: "", actualCash: "", actualOther: "", revenueOther: "" })); setRevenueOverrideEnabled(false); }
     catch (error: any) { openSnackbar({ text: error?.response?.data?.error || error?.message || "Không thể giao ca", type: "error", position: "top" }); }
     finally { setBusy(false); }
   };
