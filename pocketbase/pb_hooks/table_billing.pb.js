@@ -478,14 +478,26 @@ routerAdd("GET", "/api/table-billing/report", (c) => {
     lightByTable[tableName] = lightByTable[tableName] || [];
     lightByTable[tableName].push({ on: event.get("event_type") === "light_on", at: new Date(event.get("happened_at")).getTime() });
   }
-  const billRecords = $app.findRecordsByFilter("table_bills", "store = {:store} && started_at < {:to} && (stopped_at = '' || stopped_at >= {:from} || paid_at >= {:from})", "started_at", -1, 0, { store, from: fromDb, to: toDb });
+  const billRecords = $app.findRecordsByFilter("table_bills", "store = {:store} && started_at < {:to} && (stopped_at = '' || stopped_at >= {:from} || wallet_requested_at >= {:from} || paid_at >= {:from})", "started_at", -1, 0, { store, from: fromDb, to: toDb });
   const sessionByTable = {};
   for (const bill of billRecords) {
     const tableName = String(bill.get("table_name") || "Bàn");
     const startAt = Math.max(fromDate.getTime(), new Date(bill.get("started_at")).getTime());
-    const endValue = bill.get("stopped_at") || bill.get("paid_at") || toDb;
+    // The playing session ends when the bill is stopped or a payment request is
+    // submitted. Waiting for transfer/wallet confirmation is not play time.
+    const endValue = bill.get("stopped_at") || bill.get("wallet_requested_at") || bill.get("paid_at") || toDb;
     const endAt = Math.min(toDate.getTime(), new Date(endValue).getTime());
-    if (endAt > startAt) sessionByTable[tableName] = (sessionByTable[tableName] || 0) + endAt - startAt;
+    if (endAt > startAt) {
+      let elapsedMs = endAt - startAt;
+      const pausedSeconds = Math.max(0, Number(bill.get("paused_seconds")) || 0);
+      const pausedAtText = String(bill.get("billing_paused_at") || "");
+      const pausedAt = pausedAtText ? Date.parse(pausedAtText.replace(" ", "T")) : NaN;
+      let activePauseSeconds = 0;
+      if (Number.isFinite(pausedAt) && pausedAt < endAt)
+        activePauseSeconds = Math.max(0, Math.floor((endAt - Math.max(startAt, pausedAt)) / 1000));
+      elapsedMs = Math.max(0, elapsedMs - (pausedSeconds + activePauseSeconds) * 1000);
+      sessionByTable[tableName] = (sessionByTable[tableName] || 0) + elapsedMs;
+    }
   }
   const lightTableNames = new Set([...Object.keys(lightByTable), ...Object.keys(sessionByTable)]);
   const lightReportRows = [];
