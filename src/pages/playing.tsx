@@ -818,7 +818,7 @@ export default function PlayingPage() {
       </Box>
     </Sheet>
     <Sheet visible={Boolean(pendingEdit)} onClose={() => !busy && setPendingEdit(null)} autoHeight swipeToClose={!busy} unmountOnClose>
-      <Box className="space-y-4 px-4 pb-[calc(env(safe-area-inset-bottom,0px)+24px)] pt-4">
+      <Box className="max-h-[calc(var(--app-viewport-height,100dvh)-16px)] space-y-4 overflow-y-auto px-4 pb-[calc(env(safe-area-inset-bottom,0px)+24px)] pt-4">
         <div className="flex items-center justify-between"><div><Text.Title size="small">Nhập lý do điều chỉnh</Text.Title><Text size="xSmall" className="mt-1 block text-slate-500">Lý do sẽ được lưu vào lịch sử bill.</Text></div><button disabled={busy} aria-label="Đóng nhập lý do" onClick={() => setPendingEdit(null)} className="flex h-9 w-9 items-center justify-center rounded-lg bg-slate-100"><Icon icon="zi-close" /></button></div>
         <label htmlFor="bill-edit-reason" className="block text-sm font-medium text-slate-700">Lý do <span className="text-rose-700">(bắt buộc)</span><textarea id="bill-edit-reason" autoFocus maxLength={500} rows={4} value={editReason} onChange={(event) => setEditReason(event.target.value)} placeholder="Nhập lý do điều chỉnh" className="mt-2 w-full resize-none rounded-lg border border-slate-300 bg-white px-3 py-2 text-base text-slate-900" /></label>
         <button disabled={busy || !editReason.trim()} onClick={() => void submitEditReason()} className="min-h-12 w-full rounded-lg bg-emerald-700 px-4 text-sm font-semibold text-white disabled:opacity-50">Xác nhận điều chỉnh</button>
