@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Box, Icon, Page, Sheet, Spinner, Text, useSnackbar } from "zmp-ui";
 import { Navigate, useNavigate } from "react-router-dom";
 
-import { luckySpinService, tableBillingService, type LuckySpinResult, type LuckySpinWheelPrize } from "@/api/services";
+import { lightService, luckySpinService, tableBillingService, tableService, type LuckySpinResult, type LuckySpinWheelPrize } from "@/api/services";
 import type { StaffQueueItem } from "@/api/pocketbase";
 import LuckySpinWheelModal from "@/components/lucky-spin-wheel-modal";
 import { useAuth } from "@/contexts/AuthContext";
@@ -87,7 +87,15 @@ export default function StaffQueuePage() {
     setBusyId(item.id);
     try {
       if (received) {
-        await tableBillingService.payManual(item.billId, "transfer");
+        const payment = await tableBillingService.payManual(item.billId, "transfer");
+        try {
+          const table = await tableService.getOne(payment.bill.table);
+          if (table.status === "available" && Number.isInteger(table.row_number) && table.row_number > 0) {
+            await lightService.setTable(table.row_number, false);
+          }
+        } catch (error) {
+          openSnackbar({ text: `Đã xác nhận thanh toán nhưng không thể tắt đèn ${item.tableName}: ${messageOf(error)}`, type: "warning", position: "top" });
+        }
         try {
           const spin = await luckySpinService.prepare(item.billId);
           if (spin.eligible && spin.result) setRewardOffer({ result: spin.result, prizes: spin.prizes || [], qrUrl: spin.qrUrl });
