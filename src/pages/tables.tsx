@@ -285,9 +285,11 @@ export default function TablesPage() {
     finally { setBusy(false); }
   };
   const toggleLight = async () => {
-    if (!selectedTable || !Number.isInteger(selectedTable.row_number) || selectedTable.row_number < 1) return;
+    if (!selectedTable) return;
+    const lightTable = Number(selectedTable.name.match(/\d+/)?.[0]);
+    if (!Number.isSafeInteger(lightTable) || lightTable < 1) return;
     setBusy(true);
-    try { const status = await lightService.status(); const current = status.properties.find((item) => item.code === `switch_${selectedTable.row_number}`)?.value || false; await lightService.setTable(selectedTable.row_number, !current); openSnackbar({ text: `Đã ${current ? "tắt" : "bật"} đèn ${tableLabel(selectedTable)}`, type: "success" }); }
+    try { const status = await lightService.status(); const current = status.properties.find((item) => item.code === `switch_${lightTable}`)?.value || false; await lightService.setTable(lightTable, !current); openSnackbar({ text: `Đã ${current ? "tắt" : "bật"} đèn ${tableLabel(selectedTable)}`, type: "success" }); }
     catch (error) { openSnackbar({ text: messageOf(error, "Không thể điều khiển đèn"), type: "error" }); }
     finally { setBusy(false); }
   };

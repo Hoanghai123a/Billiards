@@ -327,6 +327,8 @@ routerAdd("GET", "/api/table-billing/report", (c) => {
     if (billId) (itemsByBill[billId] ||= []).push(item);
   });
   let totalRevenue = 0;
+  let promotionDiscountAmount = 0;
+  let paymentDiscountAmount = 0;
   let cashAmount = 0;
   let transferAmount = 0;
   let walletAmount = 0;
@@ -347,6 +349,14 @@ routerAdd("GET", "/api/table-billing/report", (c) => {
         7 * 60 * 60 * 1000,
     ).toISOString();
     const amount = Math.max(0, Math.round(Number(event.get("amount")) || 0));
+    let eventDetails = event.get("details") || {};
+    if (typeof eventDetails === "string") {
+      try { eventDetails = eventDetails ? JSON.parse(eventDetails) : {}; }
+      catch (e) { eventDetails = {}; }
+    }
+    const billGrossAmount = Math.max(0, Math.round(Number(eventDetails.grossAmount) || amount));
+    const billPromotionDiscount = Math.max(0, Math.round(Number(eventDetails.discountAmount) || 0));
+    const billPaymentDiscount = Math.max(0, Math.round(Number(eventDetails.paymentDiscountAmount) || 0));
     const method = String(event.get("payment_method") || "");
     const billItems = itemsByBill[billId] || [];
     const paidItems = billItems
@@ -377,9 +387,13 @@ routerAdd("GET", "/api/table-billing/report", (c) => {
       transferAmount: 0,
       walletAmount: 0,
       totalRevenue: 0,
+      promotionDiscountAmount: 0,
+      paymentDiscountAmount: 0,
     };
     day.paidBills += 1;
     day.totalRevenue += amount;
+    day.promotionDiscountAmount += billPromotionDiscount;
+    day.paymentDiscountAmount += billPaymentDiscount;
     if (method === "cash") {
       day.cashAmount += amount;
       cashAmount += amount;
@@ -400,19 +414,28 @@ routerAdd("GET", "/api/table-billing/report", (c) => {
       transferAmount: 0,
       walletAmount: 0,
       totalRevenue: 0,
+      promotionDiscountAmount: 0,
+      paymentDiscountAmount: 0,
     };
     hourRow.paidBills += 1;
     hourRow.totalRevenue += amount;
+    hourRow.promotionDiscountAmount += billPromotionDiscount;
+    hourRow.paymentDiscountAmount += billPaymentDiscount;
     if (method === "cash") hourRow.cashAmount += amount;
     if (method === "transfer") hourRow.transferAmount += amount;
     if (method === "wallet") hourRow.walletAmount += amount;
     hourly[hour] = hourRow;
     totalRevenue += amount;
+    promotionDiscountAmount += billPromotionDiscount;
+    paymentDiscountAmount += billPaymentDiscount;
     payments.push({
       id: event.id,
       billId,
       tableName: event.get("table_name") || "Bàn",
       amount,
+      grossAmount: billGrossAmount,
+      discountAmount: billPromotionDiscount,
+      paymentDiscountAmount: billPaymentDiscount,
       paymentMethod: method,
       paidAt,
       actorId: event.get("actor_id") || "",
@@ -426,9 +449,13 @@ routerAdd("GET", "/api/table-billing/report", (c) => {
       cashAmount: 0,
       transferAmount: 0,
       walletAmount: 0,
+      promotionDiscountAmount: 0,
+      paymentDiscountAmount: 0,
     };
     table.paidBills += 1;
     table.totalRevenue += amount;
+    table.promotionDiscountAmount += billPromotionDiscount;
+    table.paymentDiscountAmount += billPaymentDiscount;
     if (method === "cash") table.cashAmount += amount;
     if (method === "transfer") table.transferAmount += amount;
     if (method === "wallet") table.walletAmount += amount;
@@ -540,6 +567,9 @@ routerAdd("GET", "/api/table-billing/report", (c) => {
     to,
     summary: {
       totalRevenue,
+      promotionDiscountAmount,
+      paymentDiscountAmount,
+      totalDiscountAmount: promotionDiscountAmount + paymentDiscountAmount,
       pendingRevenue,
       paidBills: payments.length,
       cashAmount,

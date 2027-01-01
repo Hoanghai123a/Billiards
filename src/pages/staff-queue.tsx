@@ -90,8 +90,9 @@ export default function StaffQueuePage() {
         const payment = await tableBillingService.payManual(item.billId, "transfer");
         try {
           const table = await tableService.getOne(payment.bill.table);
-          if (table.status === "available" && Number.isInteger(table.row_number) && table.row_number > 0) {
-            await lightService.setTable(table.row_number, false);
+          const lightTable = Number(table.name.match(/\d+/)?.[0]);
+          if (table.status === "available" && Number.isSafeInteger(lightTable) && lightTable > 0) {
+            await lightService.setTable(lightTable, false);
           }
         } catch (error) {
           openSnackbar({ text: `Đã xác nhận thanh toán nhưng không thể tắt đèn ${item.tableName}: ${messageOf(error)}`, type: "warning", position: "top" });

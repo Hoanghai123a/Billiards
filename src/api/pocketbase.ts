@@ -424,12 +424,12 @@ export interface PrintJob {
 export interface TableBillingReport {
   from: string;
   to: string;
-  summary: { totalRevenue: number; pendingRevenue: number; paidBills: number; cashAmount: number; transferAmount: number; walletAmount: number };
-  daily: { date: string; paidBills: number; cashAmount: number; transferAmount: number; walletAmount: number; totalRevenue: number }[];
-  hourly: { hour: string; paidBills: number; cashAmount: number; transferAmount: number; walletAmount: number; totalRevenue: number }[];
-  tables: { tableName: string; paidBills: number; totalRevenue: number; cashAmount: number; transferAmount: number; walletAmount: number }[];
+  summary: { totalRevenue: number; pendingRevenue: number; paidBills: number; cashAmount: number; transferAmount: number; walletAmount: number; promotionDiscountAmount: number; paymentDiscountAmount: number; totalDiscountAmount: number };
+  daily: { date: string; paidBills: number; cashAmount: number; transferAmount: number; walletAmount: number; totalRevenue: number; promotionDiscountAmount: number; paymentDiscountAmount: number }[];
+  hourly: { hour: string; paidBills: number; cashAmount: number; transferAmount: number; walletAmount: number; totalRevenue: number; promotionDiscountAmount: number; paymentDiscountAmount: number }[];
+  tables: { tableName: string; paidBills: number; totalRevenue: number; cashAmount: number; transferAmount: number; walletAmount: number; promotionDiscountAmount: number; paymentDiscountAmount: number }[];
   products: { productId: string; name: string; unitLabel: string; quantity: number; revenue: number; cost: number; profit: number; billCount: number; history: { billId: string; tableName: string; paidAt: string; quantity: number; amount: number }[] }[];
-  payments: { id: string; billId: string; tableName: string; amount: number; paymentMethod: "cash" | "transfer" | "wallet"; paidAt: string; actorId: string; actorName: string; items: { productId: string; name: string; category: string; unitLabel: string; quantity: number; amount: number }[] }[];
+  payments: { id: string; billId: string; tableName: string; amount: number; grossAmount: number; discountAmount: number; paymentDiscountAmount: number; paymentMethod: "cash" | "transfer" | "wallet"; paidAt: string; actorId: string; actorName: string; items: { productId: string; name: string; category: string; unitLabel: string; quantity: number; amount: number }[] }[];
   accounts: { id: string; name: string }[];
   categories: string[];
   page: number;
